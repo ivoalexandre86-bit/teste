@@ -378,7 +378,7 @@ function applyAgrPlanilha(db) {
   }
   return log;
 }
-function seedDB(withReference = false) {
+function seedDB(withReference = false, empty = false) { // empty: sem tarifas 2027 nem exemplos (testes antigos)
   const now = '2026-10-12T00:00:00Z';
   const entities = [
     { id:'CLIF', name:'CLIF – Centro Logístico Integrado Fastcargo', roles:['Provedor'], note:'' },
@@ -592,8 +592,8 @@ function seedDB(withReference = false) {
   const links = [];
   for (const g of groups) { g.members.forEach((m, i) => links.push({ id: g.id + '|' + m.svc, group: g.id, svc: m.svc, def: m.def, mandatory: m.mandatory, cond: m.cond, mult: m.mult, active: m.active !== false, order: i + 1 })); delete g.members; delete g.table; }
   const settings = { fClif:0.97, fPorto:0.8775, fxConvention:'BRL_POR_ESTRANGEIRA', role:'admin', rounding:2 };
-  const db = { v:10, categories: seedCategories(), entities, containerTypes, services, tables: withReference ? tables : [masterTable()], conditional, groups, links, settings, scenarios:[], history:[], imports:[], audit:[] };
-  if (!withReference) { applyAgrPlanilha(db); applyRegras2027(db); }
+  const db = { v:11, categories: seedCategories(), entities, containerTypes, services, tables: withReference ? tables : [masterTable()], conditional, groups, links, settings, scenarios:[], history:[], imports:[], audit:[] };
+  if (!withReference) { applyAgrPlanilha(db); applyRegras2027(db); if (!empty) { seedTarifas2027(db); seedExemplos(db); } }
   return db;
 }
 
@@ -637,6 +637,54 @@ function loadTarifas2027(db) { // usado nos testes; no app as tarifas entram pel
   for (const [svc, ct, v, min, mb] of TARIFAS2027) { M.entries = M.entries.filter(e => !(e.svc === svc && e.ct === ct && !e.reg && !e.cust));
     M.entries.push({ id: svc + ':' + ct, svc, ct, value: v === 'C' ? null : v, min: min ?? null, minBasis: mb || null, currency:'BRL', status: v === 'C' ? 'cotacao' : 'confirmado', src:'Base tabelas 2027', cands:[] }); }
   return db;
+}
+// Tarifas 2027 já carregadas (pedido do Ivo, 22/12/2026): completa a lista sem sobrescrever valores digitados.
+// Só entra a tarifa geral (sem cliente/regime/papel) que ainda não existe ou que existe sem valor nenhum.
+function seedTarifas2027(db) {
+  let M = db.tables.find(t => t.id === MASTER_TABLE); if (!M) { M = masterTable(); db.tables.unshift(M); }
+  const log = { added:0, filled:0, kept:0 };
+  for (const [svc, ct, v, min, mb] of TARIFAS2027) {
+    const data = { value: v === 'C' ? null : v, min: min ?? null, minBasis: mb || null, currency:'BRL', status: v === 'C' ? 'cotacao' : 'confirmado', src:'Base tabelas 2027 (carga inicial)' };
+    const ex = M.entries.find(e => e.svc === svc && e.ct === ct && !e.reg && !e.cust && !e.papel);
+    if (!ex) { M.entries.push({ id: svc + ':' + ct, svc, ct, ...data, cands:[] }); log.added++; }
+    else if (ex.value == null && ex.status !== 'cotacao' && ex.status !== 'indisponivel') { Object.assign(ex, data); log.filled++; }
+    else log.kept++;
+  }
+  return log;
+}
+// Cenários de exemplo (regras 2027): mesmos do manual e da planilha modelos-cadastros-e-cenarios.xlsx
+const EXEMPLOS2027 = [
+  ['T1','DTA standard sem desova',{ group:'G-SEM', regime:'DTA' }],
+  ['T2','DTC standard sem desova (com repasses do porto)',{ group:'G-SEM', regime:'DTC' }],
+  ['T3','DTC desova manual com peação',{ group:'G-DMAN', regime:'DTC', peacao:true }],
+  ['T4','DTA desova mecanizada, carga IMO',{ group:'G-DMEC', regime:'DTA', imo:true }],
+  ['T5','DTC open top',{ group:'G-SEM', regime:'DTC', ct:'FLAT' }],
+  ['T6','DTA flat rack',{ group:'G-SEM', regime:'DTA', ct:'FLAT' }],
+  ['T7','DTA sobre rodas, 3 veículos, 8 dias',{ group:'G-SEM', regime:'DTA', rodas:true, veiculos:3, days:8 }],
+  ['T8','Data de saída antes da entrada',{ group:'G-SEM', regime:'DTA', dtIn:'2027-01-05', dtOut:'2027-01-03' }],
+  ['T9','DTA com peação (sem tarifa de peação)',{ group:'G-SEM', regime:'DTA', peacao:true }],
+  ['X2','Carga com excesso',{ group:'G-SEM', regime:'DTC', oog:true }],
+  ['X4','DTC 16 dias (2º período)',{ group:'G-SEM', regime:'DTC', days:16 }],
+  ['X5','DTC CIF baixo (mínimos)',{ group:'G-SEM', regime:'DTC', cif:50000 }],
+  ['PS','Projeto simulador: US$, IMO, desconto 5%',{ group:'G-DMEC', regime:'DTC', qty:1, cif:100000, currency:'USD', fx:5.59, days:16, imo:true, descClif:5 }],
+  ['C2','Desconto de 10% nas tarifas CLIF',{ group:'G-SEM', regime:'DTC', descClif:10 }],
+  ['ENT','Entreposto aduaneiro (cotação obrigatória)',{ group:'G-ENT', regime:'DTC' }],
+  ['REEF','Refrigerado sem desova',{ group:'G-RSEM', regime:'DTC', ct:'REEFER' }],
+  ['AER','Carga aérea mecanizada, 1 AWB',{ group:'G-AER', qty:1, cif:200000 }],
+];
+const EXEMPLO_BASE = { customer:'C-POLO', qty:2, cif:500000, currency:'BRL', ct:'DRY', days:10, processos:1, ciDue:1, cifMode:'total' };
+function exemploSim(o) { return { ...JSON.parse(JSON.stringify(DEFAULT_SIM)), ...EXEMPLO_BASE, ...o }; }
+function seedExemplos(db) {
+  if (!Array.isArray(db.scenarios)) db.scenarios = [];
+  if (!db.groups.some(g => g.id === 'G-SEM')) return 0;
+  const at = new Date().toISOString(); let n = 0;
+  for (const [id, desc, o] of EXEMPLOS2027) {
+    const sid = 'EX-' + id; if (db.scenarios.some(s => s.id === sid)) continue;
+    const sim = exemploSim(o); sim.scenarioId = sid; const r = calcSim(db, sim);
+    db.scenarios.push({ id: sid, name: 'Exemplo ' + id + ' · ' + desc, note:'Cenário de exemplo do manual (regras 2027). Base: Pólo de Saúde, 2 containers, 10 dias, CIF R$ 500.000, salvo indicação.', sim, created: at, modified: at, user:'Sistema', archived:false, lastNet: r.net, lastGross: r.gross, exemplo:true });
+    n++;
+  }
+  return n;
 }
 function applyRegras2027(db) {
   const log = [];
@@ -977,6 +1025,11 @@ if (db.v === 9) { // v10: regras do Simulador CLIF 2027 (planilha SIMULADOR VERS
   lsSet(LS.db, db);
 }
 if (!db.tables.some(t => t.id === MASTER_TABLE)) { db.tables.unshift(masterTable()); lsSet(LS.db, db); }
+if (db.v === 10) { // v11: tarifas 2027 já carregadas e cenários de exemplo (pedido do Ivo); valores já digitados não são alterados
+  const t = seedTarifas2027(db); const n = seedExemplos(db); db.v = 11;
+  db.audit.unshift({ id:'A-MIG11', at:new Date().toISOString(), user:'Sistema', action:'Tarifas 2027 carregadas', target: MASTER_TABLE, detail: t.added + ' incluída(s), ' + t.filled + ' preenchida(s), ' + t.kept + ' mantida(s) como estavam; ' + n + ' cenário(s) de exemplo' });
+  lsSet(LS.db, db);
+}
 // CATEGORIES (lista usada nos filtros e cadastros) acompanha o cadastro db.categories
 function syncCats() { CATEGORIES.splice(0, CATEGORIES.length, ...db.categories.filter(c => c.active !== false).map(c => c.name)); }
 syncCats();
