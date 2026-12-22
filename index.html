@@ -1446,7 +1446,7 @@ ACT.addExtras = () => {
     hint:'Lista os serviços ativos do catálogo que ainda não estão na proposta (extras e adicionais primeiro). Itens já incluídos não aparecem, para evitar duplicidade.',
     onPick: codes => { for (const c of codes) if (!sim.extras.includes(c)) sim.extras.push(c); persist(); refreshSim(); toast(codes.length + ' serviço(s) adicionado(s); valores recalculados.'); } });
 };
-ACT.simReset = () => confirmDlg('Nova simulação', 'Limpar os dados da simulação atual e voltar aos valores iniciais? Cenários e histórico não são afetados.', 'Limpar', () => { sim = clone(DEFAULT_SIM); persist(); rerenderPage(); });
+ACT.simReset = () => confirmDlg('Nova simulação', 'Limpar os dados da simulação atual e voltar aos valores iniciais? Cenários e histórico não são afetados.', 'Limpar', () => { sim = blankSim(); persist(); rerenderPage(); toast('Simulação limpa. Escolha o cliente e preencha os dados.'); });
 ACT.simCopy = () => copyText(simSummaryText(curResult()));
 ACT.simSaveHist = () => saveHistory();
 ACT.simSaveScen = () => saveScenarioDlg();
@@ -1641,7 +1641,7 @@ PAGES.simulador = { title:'Simulador / Proposta', sub:'Monte a proposta a partir
     <div class="simgrid simpage"><div>
       <div class="card fcard ${isFold('c:cli') ? 'folded' : ''}" data-fold="c:cli"><h2><span class="hic">${ic('user')}</span>Cliente e operação<span class="foldsum">${esc(entName(sim.customer))} · ${esc(g.name || '')}</span><span class="sp"></span><button class="btn sm" data-act="simReset">${ic('add')} Nova simulação</button>${foldBtn('c:cli', 'Cliente e operação')}</h2><div class="cbody">
         <div class="fg c3f">
-          <div class="f"><label for="s-cli">Cliente</label><select id="s-cli" ${S('customer', 1)}>${customers.map(c => `<option value="${c.id}" ${sim.customer === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+          <div class="f"><label for="s-cli">Cliente</label><select id="s-cli" ${S('customer', 1)}>${sim.customer ? '' : '<option value="" selected disabled>Selecione o cliente</option>'}${customers.map(c => `<option value="${c.id}" ${sim.customer === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
           <div class="f"><label for="s-grp">Operação (agrupamento)</label><select id="s-grp" ${S('group', 1)}>${db.groups.filter(x => x.active).map(x => `<option value="${x.id}" ${sim.group === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
           <div class="f"><label for="s-ct">Tipo de container</label><select id="s-ct" ${S('ct', 1)} ${isCntr ? '' : 'disabled'}>${db.containerTypes.filter(c => c.active && c.id !== 'NA').map(c => `<option value="${c.id}" ${sim.ct === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${isCntr ? '' : '<span class="hint">Não se aplica a esta operação.</span>'}</div>
         </div>
@@ -2479,6 +2479,7 @@ function propCfg() {
   b.logos = b.logos || {}; b.company = b.company || {};
   if (b.validDays == null) b.validDays = 15;
   if (!b.prefix) b.prefix = 'PROP';
+  if (!b.title) b.title = 'SIMULAÇÃO DE CUSTOS'; // título do PDF (Ivo: trocar "PROPOSTA COMERCIAL" e deixar editável)
   if (b.terms == null) b.terms = PROP_DEFAULT_TERMS;
   if (b.footer == null) b.footer = '';
   if (b.showGross == null) b.showGross = false;
@@ -2502,11 +2503,16 @@ function propEvent(h, what, detail) { h.prop.events = h.prop.events || []; h.pro
 
 // ---------- gerar proposta (a partir da simulação atual ou de um registro do histórico) ----------
 ACT.propNew = () => propDialog(null);
+// Simulação em branco para "Nova simulação" e para depois de gerar uma proposta: sem cliente, CIF, datas,
+// desconto, marcações, ajustes nem serviços extras. A operação continua a padrão (o cálculo precisa de uma)
+// e o resumo fica em "pendente de informações" até a pessoa preencher. DEFAULT_SIM segue como exemplo inicial.
+function blankSim() { return Object.assign(clone(DEFAULT_SIM), { customer:'', cif:0, days:0, descClif:0, dtIn:'', dtOut:'', veiculos:0, imo:false, peacao:false, rodas:false, oog:false, sel:{}, extras:[], adj:{}, disc:{}, condOff:{} }); }
 function propDialog(fromHist) {
   if (!can('salvar')) return toast('Sem permissão para gerar propostas.');
   const B = propCfg();
   const s0 = fromHist ? fromHist.sim : sim;
   const r = calcSim(db, Object.assign(clone(DEFAULT_SIM), clone(s0)));
+  if (!s0.customer) return toast('Escolha o cliente antes de gerar a proposta.');
   if (!fromHist && r.errors.length) return toast('Corrija os erros da simulação antes de gerar a proposta.');
   // o PDF usa o registro salvo; se as tarifas mudaram desde então, a proposta deve sair de uma simulação nova
   if (fromHist && Math.abs(r.net - fromHist.net) > 0.009) return toast('As tarifas mudaram desde ' + fromHist.id + '. Reabra no simulador e gere a proposta de lá.');
@@ -2520,6 +2526,7 @@ function propDialog(fromHist) {
     ${!fromHist && r.status.code !== 'pronta' && !pend ? `<div class="alert warn">${ic('warn')}<span>Status da cotação: ${esc(r.status.label)}. O PDF mostra esse aviso.</span></div>` : ''}
     <div class="cols c3" style="margin-bottom:10px"><div class="kv"><span class="muted">Cliente</span><span>${esc(entName(s0.customer))}</span></div><div class="kv"><span class="muted">Operação</span><span>${esc(grpLabel(s0.group))}</span></div><div class="kv"><span class="muted">Total sem impostos</span><span><b>${brl(fromHist ? fromHist.net : r.net)}</b></span></div></div>
     <div class="fg">
+      <div class="f" style="grid-column:span 3"><label>Título do documento</label><input type="text" name="title" maxlength="40" value="${esc(rev && rev.prop.title || B.title)}"></div>
       <div class="f"><label>Validade (dias)</label><input type="number" name="days" min="1" max="365" value="${esc(rev ? rev.prop.validDays || B.validDays : B.validDays)}"></div>
       <div class="f"><label>Válida até</label><input type="date" name="until" value="${addDaysISO(todayISO(), rev ? rev.prop.validDays || B.validDays : B.validDays)}"></div>
       <div class="f"><label>Referência (opcional)</label><input type="text" name="ref" maxlength="80" value="${esc(rev ? rev.prop.ref || '' : '')}" placeholder="ex.: BL, processo, pedido do cliente"></div>
@@ -2541,15 +2548,17 @@ function propDialog(fromHist) {
       if (!h) { saveHistory('Proposta'); h = db.history[0]; }
       const code = rev ? revCode(rev) : nextPropCode();
       h.prop = { code, base: rev ? rev.prop.base || rev.prop.code : code, rev: rev ? (rev.prop.rev || 0) + 1 : 0, revOf: rev ? rev.prop.code : null,
-        issuedAt: nowISO(), validDays: Math.max(1, daysTo(until)), validUntil: until, status:'Gerada',
+        title: (val(b, 'title') || '').trim() || B.title, issuedAt: nowISO(), validDays: Math.max(1, daysTo(until)), validUntil: until, status:'Gerada',
         ref: val(b, 'ref').trim(), contact: val(b, 'contact').trim(), email, note: val(b, 'note').trim(),
         showRate: !!val(b, 'showRate'), showGross: !!val(b, 'showGross'), issuer: B.issuer,
         totals: { clif: r.totals.clif, repasse: r.totals.repasse, imo: r.totals.imo, discount: r.discount || 0 }, quote: { code: r.status.code, label: r.status.label }, events: [] };
       propEvent(h, 'Proposta gerada', code + (rev ? ' (revisão de ' + rev.prop.code + ')' : ''));
       if (rev) { rev.prop.status = 'Substituida'; rev.prop.supersededBy = code; propEvent(rev, 'Substituída', 'pela revisão ' + code); delete sim.revOf; }
       audit('Proposta gerada', code, entName(h.customer) + ' · ' + brl(h.net) + ' · válida até ' + dBR(until));
+      // a proposta fica salva no Histórico (e pode ser revisada de lá); o simulador volta em branco para a próxima
+      if (!fromHist) sim = blankSim();
       persist(); if (ui.page === 'historico' || ui.page === 'simulador') rerenderPage();
-      propPDF(h);
+      propPDF(h).then(() => { if (!fromHist) setTimeout(() => toast('Proposta ' + code + ' salva no Histórico e PDF baixado. O simulador foi limpo para a próxima.'), 400); });
     } }] });
 }
 const revCode = p => { const base = p.prop.base || p.prop.code; const n = Math.max(0, ...db.history.filter(h => h.prop && (h.prop.base || h.prop.code) === base).map(h => h.prop.rev || 0)) + 1; return base + '-R' + n; };
@@ -2589,7 +2598,7 @@ function buildPropPDF(h) {
   const iss = entBy(p.issuer || B.issuer) || { name: 'Empresa emitente' }, cli = entBy(h.customer) || { name: entName(h.customer) }, co = B.company || {};
   const ACC = [36, 87, 214], INK = [17, 24, 39], MUT = [107, 114, 128], LINE = [226, 232, 240];
   const T = (t, x, y, o) => doc.text(pdfTxt(t), x, y, o);
-  doc.setProperties({ title: 'Proposta ' + p.code, subject: 'Proposta comercial', author: pdfTxt(iss.name), creator: 'Simulador CLIF' });
+  doc.setProperties({ title: (p.title || B.title) + ' ' + p.code, subject: p.title || B.title, author: pdfTxt(iss.name), creator: 'Simulador CLIF' });
   // logos: caixa de 48 × 20 mm, proporção mantida
   const logo = (id, x, align) => { const L = B.logos[id]; if (!L || !L.data) return false; const r = Math.min(48 / L.w, 20 / L.h), w = L.w * r, hh = L.h * r;
     try { doc.addImage(L.data, L.fmt || 'PNG', align === 'right' ? x - w : x, 12 + (20 - hh) / 2, w, hh); return true; } catch (e) { return false; } };
@@ -2599,7 +2608,7 @@ function buildPropPDF(h) {
   if (!hasR) { doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...MUT); T(cli.name, W - M, 24, { align:'right', maxWidth: 70 }); }
   // faixa do título
   let y = 38; doc.setFillColor(...ACC); doc.rect(M, y, CW, 14, 'F'); doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); T('PROPOSTA COMERCIAL', M + 4, y + 9.2);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); T(String(p.title || B.title).toLocaleUpperCase('pt-BR'), M + 4, y + 9.2, { maxWidth: CW - 70 });
   doc.setFontSize(11); T(p.code, W - M - 4, y + 6.2, { align:'right' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
   T('Emitida em ' + dBR(p.issuedAt) + ' · válida até ' + dBR(p.validUntil), W - M - 4, y + 11, { align:'right' });
   y += 20;
@@ -2785,6 +2794,7 @@ PAGES.propcfg = { title:'Proposta e logos', sub:'Empresa proponente, logos dos c
           ${F('address', 'Endereço', 'Rua, número, bairro, CEP', 2)}${F('site', 'Site', 'www.empresa.com.br')}
         </div></div>
       <div class="card"><h2>${ic('doc')} Documento</h2><div class="fg">
+          <div class="f" style="grid-column:span 3"><label>Título do documento (padrão)</label><input type="text" value="${esc(B.title)}" maxlength="40" data-act-change="propSet" data-k="title" ${ro}><span class="hint">Sai no topo do PDF. Pode ser trocado em cada proposta, na hora de gerar.</span></div>
           <div class="f"><label>Prefixo do código</label><input type="text" value="${esc(B.prefix)}" maxlength="8" data-act-change="propSet" data-k="prefix" ${ro}><span class="hint">Próximo: ${esc(nextPropCode())}</span></div>
           <div class="f"><label>Validade padrão (dias)</label><input type="number" min="1" max="365" value="${esc(B.validDays)}" data-act-change="propSet" data-k="validDays" ${ro}></div>
           <div class="f"><label>&nbsp;</label><button class="btn" data-act="propPreview">${ic('doc')} Ver PDF de exemplo</button></div></div>
@@ -2803,6 +2813,7 @@ ACT_CHANGE.propIssuer = el => { const B = propCfg(); B.issuer = el.value; audit(
 ACT_CHANGE.coSet = el => { propCfg().company[el.dataset.k] = el.value.trim(); persist(); toast('Salvo.'); };
 ACT_CHANGE.propSet = el => { const B = propCfg(), k = el.dataset.k; let v = el.value;
   if (k === 'validDays') { v = Math.round(+v); if (!(v >= 1 && v <= 365)) { toast('Validade entre 1 e 365 dias.'); el.value = B.validDays; return; } }
+  if (k === 'title') { v = v.trim(); if (!v) { el.value = B.title; return toast('Informe um título.'); } }
   if (k === 'prefix') { v = v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (!v) { el.value = B.prefix; return toast('Informe um prefixo.'); } }
   B[k] = v; audit('Proposta: configuração', k, String(v).slice(0, 80)); persist(); if (k === 'prefix') rerenderPage(); else toast('Salvo.'); };
 ACT_CHANGE.propFlag = el => { propCfg()[el.dataset.k] = el.checked; persist(); };
@@ -2824,7 +2835,7 @@ ACT.propPreview = () => {
   const r = curResult(), B = propCfg();
   const h = { id:'EXEMPLO', customer: sim.customer, group: sim.group, sim: clone(sim), net: r.net, gross: r.gross, cifBRL: r.cifBRL, state: r.state,
     lines: r.lines.map(l => ({ svc:l.svc, name:l.name, qty:l.qty, rate:l.rate, basis:l.basis, condType:l.condType, amount:l.amount, gross:l.gross, discPct:l.discPct || null, preDisc:l.preDisc ?? null })),
-    prop: { code: nextPropCode() + ' (exemplo)', issuedAt: nowISO(), validUntil: addDaysISO(todayISO(), B.validDays), issuer: B.issuer, showRate: B.showRate, showGross: B.showGross,
+    prop: { code: nextPropCode() + ' (exemplo)', title: B.title, issuedAt: nowISO(), validUntil: addDaysISO(todayISO(), B.validDays), issuer: B.issuer, showRate: B.showRate, showGross: B.showGross,
       contact:'', email:'', note:'Exemplo gerado com a simulação atual. Nada foi salvo no histórico.', totals: { clif: r.totals.clif, repasse: r.totals.repasse, imo: r.totals.imo, discount: r.discount || 0 }, quote: { code: r.status.code, label: r.status.label } } };
   propPDF(h);
 };
