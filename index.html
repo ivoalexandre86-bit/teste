@@ -1681,7 +1681,13 @@ const sumShow = k => !(ui.sumHide && ui.sumHide[k]);
 const sumCfgHTML = () => `<details class="cols sumcfg"><summary class="iconbtn" title="Escolher campos do resumo" aria-label="Escolher campos do resumo">${ic('tune')}</summary><div class="menu"><div class="lbl" style="margin-bottom:4px">Exibir no resumo</div>${SUM_FIELDS.map(([k, l]) => `<label class="chk"><input type="checkbox" data-act-change="sumField" data-k="${k}" ${sumShow(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div></details>`;
 ACT_CHANGE.sumField = el => { ui.sumHide = ui.sumHide || {}; if (el.checked) delete ui.sumHide[el.dataset.k]; else ui.sumHide[el.dataset.k] = 1; lsSet(LS.ui, ui);
   const b = document.getElementById('sim-sum'); if (b) { b.innerHTML = simSummaryHTML(curResult()); const d = b.querySelector('.sumcfg'); if (d) d.open = true; } };
+// Simulação "vazia": nada preenchido ainda (logo após "Nova simulação" ou no estado inicial).
+// Sem cliente, sem CIF, sem datas e sem dias. Nesse caso o Resumo mostra R$ 0,00 em vez das
+// tarifas fixas por container (que existem mesmo sem CIF), para não parecer que não limpou.
+// Só afeta a EXIBIÇÃO; o cálculo real volta assim que algum dado é informado.
+function simEmpty() { return !sim.customer && (+sim.cif || 0) <= 0 && !sim.dtIn && !sim.dtOut && (+sim.days || 0) <= 0; }
 function simSummaryHTML(r) {
+  if (simEmpty()) r = Object.assign({}, r, { net: 0, gross: 0, discount: 0, cifBRL: 0, lines: [], totals: Object.assign({}, r.totals, { clif: 0, repasse: 0, imo: 0 }) });
   // Por categoria: valor dos serviços e, em colunas, os acréscimos IMO / Fora do Padrão dos serviços daquela categoria
   const cats = {}, row = c => cats[c] = cats[c] || { v: 0, imo: 0, oog: 0 };
   for (const l of r.lines) if (l.amount != null && l.origin !== 'acrescimo') row(l.category).v += l.amount;
@@ -1777,7 +1783,7 @@ PAGES.simulador = { title:'Simulador / Proposta', sub:'Monte a proposta a partir
           <div class="f w2"><label for="s-dc" title="Aplica-se só aos serviços CLIF (não aos repasses do porto). O desconto digitado numa linha tem prioridade.">Desconto nas tarifas CLIF (%)</label><input id="s-dc" type="number" min="0" max="100" step="0.01" value="${sim.descClif || ''}" placeholder="0" data-num ${S('descClif')}></div>
         </div>`}
       </div></div>
-      <div class="card fcard ${isFold('c:svcs') ? 'folded' : ''}" data-fold="c:svcs"><h2><span class="hic">${ic('doc')}</span>Serviços da proposta<span class="foldsum">${r.sel ? r.sel.filter(x => x.selected).length : 0} serviço(s) · ${brl(r.net)}</span><span class="sp"></span>${g.name ? `<span class="chipg">${esc(g.name)}</span>` : ''}<span class="fallbtns"><button class="btn sm" data-act="simFoldAll" data-v="1" title="Minimizar todas as categorias">Recolher grupos</button><button class="btn sm" data-act="simFoldAll" data-v="0" title="Expandir todas as categorias">Expandir</button></span>${foldBtn('c:svcs', 'Serviços da proposta')}</h2><div class="cbody"><div id="sim-svcs">${simServicesHTML(r)}</div></div></div>
+      <div class="card fcard ${isFold('c:svcs') ? 'folded' : ''}" data-fold="c:svcs"><h2><span class="hic">${ic('doc')}</span>Serviços da proposta<span class="foldsum">${r.sel ? r.sel.filter(x => x.selected).length : 0} serviço(s) · ${brl(simEmpty() ? 0 : r.net)}</span><span class="sp"></span>${g.name ? `<span class="chipg">${esc(g.name)}</span>` : ''}<span class="fallbtns"><button class="btn sm" data-act="simFoldAll" data-v="1" title="Minimizar todas as categorias">Recolher grupos</button><button class="btn sm" data-act="simFoldAll" data-v="0" title="Expandir todas as categorias">Expandir</button></span>${foldBtn('c:svcs', 'Serviços da proposta')}</h2><div class="cbody"><div id="sim-svcs">${simServicesHTML(r)}</div></div></div>
     </div>
     <div class="sticky" id="sim-sum">${simSummaryHTML(r)}</div></div>`;
   } };
