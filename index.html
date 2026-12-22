@@ -306,6 +306,9 @@ details.cols.acts .menu .btn{display:flex;width:100%;justify-content:flex-start;
 .sumact .btn:only-of-type{grid-column:1/-1}
 @media (max-width:1280px){.fgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:760px){.frow{grid-template-columns:minmax(0,1fr);gap:4px}.fcap{padding-top:0}.fnote{margin-left:0}.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.fgrid .f.w2{grid-column:span 2}.sumcard .hv{font-size:28px}.sumcard .subtot{grid-template-columns:minmax(0,1fr)}.sumcard .subtot > div:nth-child(2){border-left:0;padding-left:0}.sumact{grid-template-columns:minmax(0,1fr)}}
+/* propostas e logos */
+.logobox{width:120px;height:48px;border:1px dashed var(--input-line);border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden}.logobox.big{width:200px;height:80px}.logobox img{max-width:92%;max-height:88%;object-fit:contain}
+.nomt>.card{margin-top:0}.histkpis .lkc{border-left:4px solid var(--kc,var(--accent))}.histkpis .lkc.on{outline:2px solid var(--accent);outline-offset:-1px}
 @media (max-width:1100px){.simgrid{grid-template-columns:minmax(0,1fr)}.sticky{position:static}.c4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){
   .content{padding:16px 16px 40px}.top{padding:12px 16px}.c2,.c3,.c4{grid-template-columns:minmax(0,1fr)}
@@ -1193,16 +1196,16 @@ function pickServices({ title, exclude = [], filter = () => true, onPick, hint }
 // ---------- casca: menu lateral + topo ----------
 // Simulação é a primeira seção do menu (pedido do Ivo); o Painel fica nela, ao final
 const NAV = [
-  ['Simulação', [['simulador','calc','Simulador / Proposta'],['servicos','receipt','Serviços calculados'],['comparativo','compare','Comparativo'],['cenarios','layers','Cenários'],['historico','history','Histórico'],['painel','dash','Painel']]],
+  ['Simulação', [['simulador','calc','Simulador / Proposta'],['servicos','receipt','Serviços calculados'],['comparativo','compare','Comparativo'],['cenarios','layers','Cenários'],['historico','history','Histórico e propostas'],['painel','dash','Painel']]],
   ['Cadastros', [['catalogo','list','1 · Serviços'],['agrupamentos','tree','2 · Agrupamentos'],['vinculos','link','3 · Serviços por agrupamento'],['tabelas','table','4 · Tarifas'],['importacao','upload','Importação Excel'],['clientes','people','Clientes e regras']]],
-  ['Sistema', [['config','tune','Configurações']]],
+  ['Sistema', [['propcfg','doc','Proposta e logos'],['config','tune','Configurações']]],
 ];
 // seções do menu recolhíveis: clicar no título recolhe/expande; estado guardado em ui.navFold
 const navFolded = sec => !!(ui.navFold && ui.navFold[sec]);
 const PAGES = {};
 function applyTheme() { if (ui.theme) document.documentElement.setAttribute('data-theme', ui.theme); else document.documentElement.removeAttribute('data-theme'); }
 const isDark = () => ui.theme ? ui.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-function go(page) { ui.page = page; persist(); render(); window.scrollTo(0, 0); }
+function go(page) { if (page !== 'tabelas') delete ui.fixTar; ui.page = page; persist(); render(); window.scrollTo(0, 0); }
 function render() {
   applyTheme();
   const P = PAGES[ui.page] || PAGES.painel;
@@ -1386,7 +1389,7 @@ function acrHTML(r) {
   const out = [];
   for (const [key, id, nm] of [['imo', '__IMO', 'IMO'], ['oog', '__OOG', 'Fora do Padrão']]) {
     if (!r.ctx[key]) continue; const l = r.lines.find(x => x.svc === id);
-    out.push(l ? `<div class="svc mand"><span style="width:18px;flex:none"></span><span class="nm"><b>${esc(l.name || nm)}</b> <span class="badge warn">acréscimo</span><span class="small">${esc(key === 'imo' ? (l.ref ? l.ref + ' · ' : '') + l.rule : l.items.map(x => x.svc + ' × ' + String(x.f).replace('.', ',')).join(' · '))}</span></span><span class="disc"></span><span class="amt">${l.amount == null ? '<span class="badge neg">Tarifa não cadastrada</span>' : brl(l.amount)}${l.adjusted ? ' <span class="badge warn">ajustado</span>' : ''}</span></div>`
+    out.push(l ? `<div class="svc mand"><span style="width:18px;flex:none"></span><span class="nm"><b>${esc(l.name || nm)}</b> <span class="badge warn">acréscimo</span><span class="small">${esc(key === 'imo' ? (l.ref ? l.ref + ' · ' : '') + l.rule : l.items.map(x => x.svc + ' × ' + String(x.f).replace('.', ',')).join(' · '))}</span></span><span class="disc"></span><span class="amt">${l.amount == null ? '<span class="badge neg">Tarifa não cadastrada</span>' + fixTarBtn(l) : brl(l.amount)}${l.adjusted ? ' <span class="badge warn">ajustado</span>' : ''}</span></div>`
       : `<div class="muted small" style="padding:4px 10px">${esc(nm)} marcado, mas nenhum serviço da proposta tem taxa ${esc(nm)} cadastrada na tabela de tarifas.</div>`);
   }
   return out.length ? `<div class="catband" style="--cc:var(--warn)">${ic('warn')}Acréscimos</div>${out.join('')}` : '';
@@ -1394,7 +1397,7 @@ function acrHTML(r) {
 function svcAmtHTML(s, l) {
   if (!s.selected) return '<span class="muted small">não incluído</span>';
   if (!l) return '';
-  if (l.amount == null) return `<span class="badge neg">${esc(l.rule || 'Sem tarifa')}</span>`;
+  if (l.amount == null) return `<span class="badge neg">${esc(l.rule || 'Sem tarifa')}</span>${fixTarBtn(l)}`;
   return `${l.discPct ? `<s class="muted small">${brl(l.preDisc)}</s><br>` : ''}${brl(l.amount)}${l.adjusted ? ' <span class="badge warn">ajustado</span>' : ''}`;
 }
 // Botão "regra de cálculo" em cada serviço: mostra como o serviço é calculado (regra geral do cadastro)
@@ -1507,6 +1510,7 @@ function simSummaryHTML(r) {
     ${r.errors.map(e => `<div class="alert neg">${ic('warn')}<span>${esc(e)}</span></div>`).join('')}
     <div class="hero"><div class="hl">Total sem impostos <span class="hst"><span class="badge ${r.status.tone}">${esc(r.status.label)}</span></span></div><div class="hv">${brl(r.net)}</div></div>
     ${(al => r.status.code === 'pronta' || !al.length ? '' : `<div class="alert ${r.status.tone === 'neg' ? 'neg' : 'warn'}">${ic('warn')}<span>${al.map(esc).join('<br>')}</span></div>`)(r.alerts.filter(a => !r.errors.includes(a)))}
+    ${fixTarRow(r)}
     <div style="margin:8px 0 4px">${[['Serviços CLIF' + (r.discount ? ' (com desconto)' : ''), r.totals.clif], ['Repasses portuários', r.totals.repasse], ['Adicional IMO', r.totals.imo]].filter(([, v], i) => i === 0 || v).map(([k, v]) => `<div class="kv"><span class="muted">${esc(k)}</span><span>${brl(v)}</span></div>`).join('')}</div>
     ${sumShow('disc') ? `<div class="discrow"><span class="lbl">Descontos</span><span class="dv">${r.discount ? '−' + brl(r.discount) : brl(0)}</span><span class="dp">${pctDisc(r)}</span></div>` : ''}
     <div class="cbody">${(hasAcr && sumShow('acr')) || sumShow('gross') ? `<div class="subtot">
@@ -1519,7 +1523,8 @@ function simSummaryHTML(r) {
     </div>
     ${scen ? `<div class="alert info">${ic('layers')}<span>Editando o cenário <b>${esc(scen.name)}</b>. As tarifas oficiais não são alteradas.</span></div>` : ''}
     <div class="sumact">
-      ${can('salvar') ? `<button class="btn pri big" data-act="simSaveHist">${ic('save')} Salvar no histórico</button>` : ''}
+      ${can('salvar') ? `<button class="btn pri big" data-act="propNew" title="Salva no histórico com código e validade e baixa o PDF">${ic('doc')} ${sim.revOf ? 'Gerar revisão de ' + esc(sim.revOf) : 'Gerar proposta (PDF)'}</button>` : ''}
+      ${can('salvar') ? `<button class="btn big" data-act="simSaveHist">${ic('save')} Salvar no histórico</button>` : ''}
       ${can('salvar') ? (scen ? `<button class="btn big" data-act="simUpdateScen">${ic('layers')} Atualizar cenário</button>` : `<button class="btn big" data-act="simSaveScen">${ic('folder')} Salvar como cenário</button>`) : ''}
       <button class="btn lnk" data-go="servicos">${ic('calc')} Ver serviços calculados<span class="sp"></span>${ic('chev')}</button>
       <button class="btn lnk" data-go="comparativo">${ic('compare')} Comparar<span class="sp"></span>${ic('chev')}</button>
@@ -1669,6 +1674,34 @@ ACT.calcAddRate = el => {
       toast('Tarifa salva (lista v' + t.version + '). Simulação recalculada.');
     } }] });
 };
+// Atalho "Cadastrar tarifa": da linha sem tarifa vai direto para a tela Tarifas, com a linha do serviço
+// (container da simulação; geral, sem regime) filtrada e a janela de valor aberta. Ao salvar, volta para a simulação recalculada.
+const fixTarSvc = l => l.svc === '__IMO' ? 'IMO_ADIC' : l.svc;
+const canFixTar = l => !!l && can('tarifas') && l.amount == null && l.origin !== 'condicional' && l.rule !== 'Aguardando câmbio' && !['NA','NAO_COBRAVEL'].includes(l.cls) && !!svcBy(fixTarSvc(l));
+const fixTarBtn = l => canFixTar(l) ? `<div style="margin-top:4px"><button type="button" class="btn sm" style="white-space:nowrap" data-act="fixTar" data-svc="${esc(fixTarSvc(l))}" title="Abrir a tela Tarifas para cadastrar o valor deste serviço">${ic('edit')} Cadastrar tarifa</button></div>` : '';
+function fixTarRow(r) {
+  const miss = r.lines.filter(canFixTar); if (!miss.length) return '';
+  return `<div class="actions" style="flex-wrap:wrap;gap:6px;margin:4px 0 8px"><span class="muted small">Cadastrar tarifa faltante:</span>${miss.slice(0, 5).map(l => `<button type="button" class="btn sm" data-act="fixTar" data-svc="${esc(fixTarSvc(l))}" title="Abrir a tela Tarifas para cadastrar o valor">${ic('edit')} ${esc(l.name)}</button>`).join('')}${miss.length > 5 ? `<span class="muted small">e mais ${miss.length - 5}: use o botão Cadastrar tarifa em cada serviço.</span>` : ''}</div>`;
+}
+ACT.fixTar = el => {
+  const code = el.dataset.svc, sv = svcBy(code); if (!sv) return;
+  const t = tblBy(MASTER_TABLE); if (!t) return toast('Lista de tarifas não encontrada.');
+  const g = grpBy(sim.group), ct = code === 'IMO_ADIC' ? 'DRY' : g && ['AWB','VEICULO','AG'].includes(g.flags.unit) ? 'NA' : sim.ct;
+  const f = findEntry(db, MASTER_TABLE, code, ct, sim.regime, sim.customer) || (ct === 'NA' ? findEntry(db, MASTER_TABLE, code, 'DRY', sim.regime, sim.customer) : null);
+  let e = f && f.table.id === MASTER_TABLE && f.value == null ? f.entry : null;
+  if (!e) e = t.entries.find(x => x.svc === code && x.ct === ct && !x.reg && !x.cust && !x.papel);
+  if (!e) { e = { svc: code, ct, value:null, min:null, minBasis:null, currency:'BRL', status:'pendente', src:'Linha criada pelo atalho do simulador', cands:[] }; e.id = entryKey(e); t.entries.push(e); audit('Linha de tarifa criada pelo simulador', t.id, entryKey(e)); }
+  ui.fixTar = { svc: code, key: entryKey(e), from: ui.page === 'servicos' ? 'servicos' : 'simulador' };
+  go('tabelas');
+  const st = GS.ents; if (st) { st.q = code; st.f = {}; st.page = 0; const inp = document.querySelector('[data-gq="ents"]'); if (inp) inp.value = code; gridRefresh('ents'); }
+  ACT.fixTarOpen();
+};
+ACT.fixTarOpen = () => { const fx = ui.fixTar; if (!fx) return; const t = tblBy(MASTER_TABLE);
+  if (draftCount(t.id)) return toast('Há alterações não salvas na grade. Salve ou descarte e clique em "Abrir cadastro".');
+  const e = t.entries.find(x => entryKey(x) === fx.key) || t.entries.find(x => x.svc === fx.svc && x.value == null) || t.entries.find(x => x.svc === fx.svc); if (!e) return;
+  fx.key = entryKey(e); ACT.entEdit({ dataset:{ key: fx.key } }); };
+ACT.fixTarBack = () => { const b = (ui.fixTar && ui.fixTar.from) || 'simulador'; delete ui.fixTar; go(b); };
+function fixTarDone(k) { const fx = ui.fixTar; if (!fx || fx.key !== k) return; delete ui.fixTar; persist(); setTimeout(() => { go(fx.from || 'simulador'); toast('Tarifa salva. Simulação recalculada com o novo valor.'); }, 0); }
 function adjustDlg(l) {
   if (!can('ajustar')) return toast('O perfil atual não pode ajustar valores.');
   const a = sim.adj[l.svc];
@@ -1769,21 +1802,7 @@ function scenDetail(s) {
 }
 
 // ---------- Histórico ----------
-PAGES.historico = { title:'Histórico', sub:'Simulações salvas, reproduzíveis',
-  render() {
-    const custs = [...new Set(db.history.map(h => h.customer))].map(c => [c, entName(c)]);
-    const tabs = [...new Set(db.history.map(h => h.table))].map(t => [t, (tblBy(t) || {}).name || t]);
-    return gridHTML({ id:'hist', rows: () => db.history, placeholder:'Pesquisar por ID, cliente, operação…', empty:'Nenhuma simulação salva ainda.',
-      filters:[{ k:'customer', label:'Cliente', get: h => h.customer, opts: custs }, { k:'table', label:'Tabela', get: h => h.table, opts: tabs }, { k:'state', label:'Situação', get: h => h.state, opts: Object.entries(STATE_TXT).map(([k, v]) => [k, v[0]]) }, { k:'approval', label:'Aprovação', get: h => h.approval, opts:[['Rascunho','Rascunho'],['Aprovada','Aprovada']] }],
-      stripe: h => h.approval === 'Aprovada' ? '#15803D' : STATE_TXT[h.state][1] === 'neg' ? '#C62828' : '#B45309', onRow: h => histDetail(h),
-      columns:[{ k:'id', label:'ID', w:'84px' }, { k:'at', label:'Data/hora', get: h => h.at, html: h => esc(dt(h.at)) }, { k:'user', label:'Usuário', hide:true },
-        { k:'customer', label:'Cliente', get: h => entName(h.customer) }, { k:'table', label:'Tabela (versão)', get: h => h.tableName + ' v' + h.tableVersion },
-        { k:'group', label:'Operação', get: h => grpLabel(h.group) }, { k:'n', label:'Serviços', num:true, get: h => h.lines.length },
-        { k:'net', label:'Sem impostos', num:true, get: h => h.net, html: h => brl(h.net) }, { k:'gross', label:'Com impostos', num:true, get: h => h.gross, html: h => brl(h.gross) },
-        { k:'state', label:'Situação', get: h => STATE_TXT[h.state][0], html: h => stateBadge(h.state) },
-        { k:'approval', label:'Aprovação', html: h => `<span class="badge ${h.approval === 'Aprovada' ? 'pos' : 'mut'}">${esc(h.approval)}</span>` },
-        { k:'scenarioId', label:'Cenário', get: h => h.scenarioId || '' }] });
-  } };
+// PAGES.historico (simulações e propostas, com painel de gestão) fica em app5.js
 function histDetail(h) {
   const t = tblBy(h.table);
   const now = calcSim(db, Object.assign(clone(DEFAULT_SIM), clone(h.sim)));
@@ -1801,6 +1820,7 @@ function histDetail(h) {
     <p class="muted small">A coluna "Hoje" recalcula a mesma simulação com as tarifas atuais, para mostrar se algo mudou desde o registro.</p>
     ${h.state === 'parcial' || h.state === 'erro' ? `<div class="alert warn">${ic('lock')}<span>Simulação com itens bloqueantes ou erro não pode ser aprovada.</span></div>` : ''}`,
     actions:[{ label:'Copiar resumo', fn: () => { copyText(simSummaryText({ lines: h.lines, net: h.net, gross: h.gross, cifBRL: h.cifBRL, state: h.state, blocking: h.lines.filter(l => l.amount == null || l.status === 'cotacao' || l.status === 'indisponivel') }, h.sim)); return false; } },
+      ...(can('salvar') && !h.prop ? [{ label:'Gerar proposta', fn: () => { setTimeout(() => propDialog(h), 0); } }] : []),
       ...(canApprove ? [{ label:'Aprovar', fn: () => { h.approval = 'Aprovada'; h.approvedBy = userName(); h.approvedAt = nowISO(); audit('Simulação aprovada', h.id, brl(h.gross)); persist(); rerenderPage(); toast(h.id + ' aprovada.'); } }] : []),
       { label:'Reabrir no simulador', primary:true, fn: () => { sim = Object.assign(clone(DEFAULT_SIM), clone(h.sim)); persist(); go('simulador'); toast('Simulação ' + h.id + ' reaberta' + (changed ? ' (valores recalculados com as tarifas atuais).' : '.')); } }] });
 }
@@ -1862,7 +1882,7 @@ PAGES.tabelas = { title:'Tarifas', sub:'Uma lista por serviço; cliente, contain
     const t = tblBy(MASTER_TABLE); ui.tableId = t.id; ui.tblOpen = true;
     const fill = tableFill(t); const nd = draftCount(t.id); const conds = [];
     const arch = db.tables.filter(x => x.archived);
-    return `${edit ? '' : noPerm('as tarifas')}
+    return `${edit ? '' : noPerm('as tarifas')}${ui.fixTar ? fixTarBanner() : ''}
     <div class="card"><h2>Tarifas por serviço <span class="muted small" style="font-weight:400">v${esc(t.version)} · ${fill.f} com valor de ${fill.n} linha(s)</span><span class="sp"></span>
       <details class="cols acts"><summary class="btn sm pri">Ações ▾</summary><div class="menu">
         ${edit ? `<button class="btn sm" data-act="tarAdd">${ic('add')} Adicionar tarifas</button>` : ''}
@@ -2039,7 +2059,8 @@ ACT.entEdit = el => { const t = tblBy(ui.tableId); const k = el.dataset.key; con
       if (v != null && st === 'pendente') st = 'confirmado'; if (v == null && (st === 'confirmado' || st === 'adotado')) { toast('Sem valor, o status precisa ser Pendente, Cotação ou Indisponível.'); return false; }
       if (t.entries.some(x => x !== e && x.svc === e.svc && x.ct === e.ct && (x.reg || '') === reg && (x.cust || '') === (e.cust || '') && entPapel(x) === entPapel(e))) { toast('Já existe uma linha ' + (reg || 'todos') + ' para este serviço e container.'); return false; }
       bumpVersion(t, 'Tarifa editada: ' + k); Object.assign(e, { value: v, min: mn, minBasis: val(b, 'mb') || null, fImo: fi, fOog: fo, status: st }); if (reg) e.reg = reg; else delete e.reg; e.id = entryKey(e);
-      audit('Tarifa editada', t.id, entryKey(e) + ' = ' + (v == null ? '—' : pu ? pct(v) : brl(v))); persist(); rerenderPage(); toast('Tarifa salva. ' + t.id + ' agora na v' + t.version + '.'); } }] }); };
+      audit('Tarifa editada', t.id, entryKey(e) + ' = ' + (v == null ? '—' : pu ? pct(v) : brl(v))); persist(); rerenderPage(); toast('Tarifa salva. ' + t.id + ' agora na v' + t.version + '.'); fixTarDone(k); } }] }); };
+const fixTarBanner = () => { const f = ui.fixTar, sv = svcBy(f.svc); return `<div class="alert info" style="align-items:center;flex-wrap:wrap;margin:0 0 12px">${ic('edit')}<span style="flex:1;min-width:200px">Cadastro vindo da simulação: <b>${esc(sv ? sv.name : f.svc)}</b> (${esc(f.svc)}). Informe o valor e salve; você volta para a simulação já recalculada.</span><button class="btn sm pri" data-act="fixTarOpen">Abrir cadastro</button><button class="btn sm" data-act="fixTarBack">Voltar ${f.from === 'servicos' ? 'aos serviços calculados' : 'ao simulador'}</button></div>`; };
 ACT.tblDup = () => openDialog({ title:'Duplicar ' + ui.tableId, body:`<div class="f"><label>ID da nova tabela</label><input type="text" name="id" value="${esc(ui.tableId)}-COPIA"></div><div class="f" style="margin-top:10px"><label>Nome</label><input type="text" name="name" value="${esc(tblBy(ui.tableId).name)} (cópia)"></div>`,
   actions:[{ label:'Cancelar' }, { label:'Duplicar', primary:true, fn: b => { const t = tblBy(ui.tableId); const id = val(b, 'id').trim().toUpperCase().replace(/\s+/g, '-'); if (!/^[A-Z0-9][A-Z0-9_.\-]{1,39}$/.test(id) || tblBy(id)) { toast('ID inválido ou já usado.'); return false; }
     const n = { ...clone(t), id, name: val(b, 'name').trim() || t.name, status:'Rascunho', version:'1', history:[], created: nowISO(), modified: nowISO(), createdBy: userName(), lastNote:'' }; db.tables.push(n); ui.tableId = id; ui.tblOpen = true; audit('Tabela duplicada', id, 'de ' + t.id); persist(); rerenderPage(); } }] });
@@ -2338,6 +2359,379 @@ function impLogGrid() {
     columns:[{ k:'id', label:'ID', w:'70px' }, { k:'at', label:'Data', get: r => r.at, html: r => esc(dt(r.at)) }, { k:'user', label:'Usuário', hide:true }, { k:'file', label:'Arquivo', wrap:true, get: r => r.file + ' › ' + r.sheet },
       { k:'tables', label:'Tabelas', wrap:true, get: r => (r.tables || [r.tableName]).join(', ') }, { k:'mode', label:'Modo' }, { k:'novo', label:'Novas', num:true, get: r => r.counts.novo }, { k:'upd', label:'Atualizadas', num:true, get: r => r.counts.atualizado }, { k:'rej', label:'Rejeitadas', num:true, get: r => r.counts.rejeitado }] });
 }
+
+// ================= PROPOSTAS: documento PDF com código, gestão no Histórico e logos =================
+// Pedido do Ivo (2026-12-22): gerar a proposta em PDF com código, validade, operação e cliente; acompanhar
+// enviada / aceita / recusada no próprio Histórico; tela para configurar o logo de quem propõe e de quem recebe.
+// A proposta é um registro do histórico (db.history) com o campo prop; o PDF é sempre gerado a partir do registro
+// salvo, então reimprimir reproduz o mesmo documento mesmo que as tarifas mudem depois.
+
+const PROP_ST = {
+  Gerada:['Gerada','mut','#6B7280'], Enviada:['Enviada','warn','#B45309'], Aceita:['Aceita','pos','#15803D'], Recusada:['Recusada','neg','#C62828'],
+  Vencida:['Vencida','neg','#9F1239'], Cancelada:['Cancelada','mut','#9CA3AF'], Substituida:['Substituída','mut','#9CA3AF'],
+};
+const PROP_DEFAULT_TERMS = [
+  'Valores em reais (R$), sem impostos, calculados pelas regras do Simulador CLIF 2027.',
+  'Serviços cobrados em percentual do CIF estão sujeitos à variação cambial e ao valor CIF efetivo da carga.',
+  'A permanência considera as datas de entrada e saída (ambas contam). Períodos adicionais são cobrados conforme a tabela vigente.',
+  'Repasses portuários são cobrados pelo valor praticado pelo terminal na data do serviço.',
+  'Serviços não listados nesta proposta serão cobrados conforme a tabela de tarifas vigente.',
+].join('\n');
+function propCfg() {
+  const b = db.branding = db.branding || {};
+  if (!b.issuer) b.issuer = (db.entities.find(e => e.roles.includes('Provedor')) || {}).id || '';
+  b.logos = b.logos || {}; b.company = b.company || {};
+  if (b.validDays == null) b.validDays = 15;
+  if (!b.prefix) b.prefix = 'PROP';
+  if (b.terms == null) b.terms = PROP_DEFAULT_TERMS;
+  if (b.footer == null) b.footer = '';
+  if (b.showGross == null) b.showGross = false;
+  if (b.showRate == null) b.showRate = true;
+  return b;
+}
+const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + (+n || 0)); return d.toISOString().slice(0, 10); };
+const dBR = iso => !iso ? '—' : String(iso).length > 10 ? new Date(iso).toLocaleDateString('pt-BR') : new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR');
+const daysTo = iso => Math.round((new Date(iso + 'T12:00:00') - new Date(todayISO() + 'T12:00:00')) / 86400000);
+// Situação efetiva: Gerada/Enviada passam a "Vencida" depois da validade
+const propSt = p => !p ? '' : (p.status === 'Gerada' || p.status === 'Enviada') && p.validUntil && daysTo(p.validUntil) < 0 ? 'Vencida' : p.status;
+const propBadge = p => { const s = propSt(p); const x = PROP_ST[s] || [s, 'mut']; return `<span class="badge ${x[1]}">${esc(x[0])}</span>`; };
+const propList = () => db.history.filter(h => h.prop);
+function nextPropCode() {
+  const y = new Date().getFullYear(), pre = (propCfg().prefix || 'PROP').toUpperCase().replace(/[^A-Z0-9]/g, '') + '-' + y + '-';
+  let n = 0; for (const h of propList()) { const m = String(h.prop.base || h.prop.code).match(/^(.*-)(\d+)$/); if (m && m[1] === pre) n = Math.max(n, +m[2]); }
+  return pre + String(n + 1).padStart(4, '0');
+}
+function propEvent(h, what, detail) { h.prop.events = h.prop.events || []; h.prop.events.unshift({ at: nowISO(), user: userName(), what, detail: detail || '' }); }
+
+// ---------- gerar proposta (a partir da simulação atual ou de um registro do histórico) ----------
+ACT.propNew = () => propDialog(null);
+function propDialog(fromHist) {
+  if (!can('salvar')) return toast('Sem permissão para gerar propostas.');
+  const B = propCfg();
+  const s0 = fromHist ? fromHist.sim : sim;
+  const r = calcSim(db, Object.assign(clone(DEFAULT_SIM), clone(s0)));
+  if (!fromHist && r.errors.length) return toast('Corrija os erros da simulação antes de gerar a proposta.');
+  // o PDF usa o registro salvo; se as tarifas mudaram desde então, a proposta deve sair de uma simulação nova
+  if (fromHist && Math.abs(r.net - fromHist.net) > 0.009) return toast('As tarifas mudaram desde ' + fromHist.id + '. Reabra no simulador e gere a proposta de lá.');
+  const rev = !fromHist && sim.revOf ? db.history.find(h => h.prop && h.prop.code === sim.revOf) : null;
+  const cust = entBy(s0.customer) || {};
+  const pend = (fromHist ? fromHist.lines : r.lines).filter(l => l.amount == null).length;
+  const iss = entBy(B.issuer);
+  openDialog({ title: rev ? 'Revisar proposta ' + rev.prop.code : 'Gerar proposta', wide:true, body:`
+    ${!iss ? `<div class="alert warn">${ic('warn')}<span>Nenhuma empresa emitente configurada. Ajuste em <b>Sistema · Proposta e logos</b>.</span></div>` : ''}
+    ${pend ? `<div class="alert warn">${ic('warn')}<span>${pend} serviço(s) sem tarifa sairão como "sob consulta" e a proposta fica marcada como estimativa.</span></div>` : ''}
+    ${!fromHist && r.status.code !== 'pronta' && !pend ? `<div class="alert warn">${ic('warn')}<span>Status da cotação: ${esc(r.status.label)}. O PDF mostra esse aviso.</span></div>` : ''}
+    <div class="cols c3" style="margin-bottom:10px"><div class="kv"><span class="muted">Cliente</span><span>${esc(entName(s0.customer))}</span></div><div class="kv"><span class="muted">Operação</span><span>${esc(grpLabel(s0.group))}</span></div><div class="kv"><span class="muted">Total sem impostos</span><span><b>${brl(fromHist ? fromHist.net : r.net)}</b></span></div></div>
+    <div class="fg">
+      <div class="f"><label>Validade (dias)</label><input type="number" name="days" min="1" max="365" value="${esc(rev ? rev.prop.validDays || B.validDays : B.validDays)}"></div>
+      <div class="f"><label>Válida até</label><input type="date" name="until" value="${addDaysISO(todayISO(), rev ? rev.prop.validDays || B.validDays : B.validDays)}"></div>
+      <div class="f"><label>Referência (opcional)</label><input type="text" name="ref" maxlength="80" value="${esc(rev ? rev.prop.ref || '' : '')}" placeholder="ex.: BL, processo, pedido do cliente"></div>
+      <div class="f"><label>A/C (contato do cliente)</label><input type="text" name="contact" maxlength="80" value="${esc(rev ? rev.prop.contact || '' : '')}"></div>
+      <div class="f" style="grid-column:span 2"><label>E-mail do contato</label><input type="email" name="email" maxlength="120" value="${esc(rev ? rev.prop.email || '' : cust.email || '')}"></div>
+    </div>
+    <div class="f" style="margin-top:10px"><label>Observações da proposta (saem no PDF)</label><textarea name="note" maxlength="1500">${esc(rev ? rev.prop.note || '' : '')}</textarea></div>
+    <div class="row" style="margin-top:10px"><label class="chk"><input type="checkbox" name="showRate" ${B.showRate ? 'checked' : ''}> Mostrar quantidade e tarifa de cada serviço</label>
+      <label class="chk"><input type="checkbox" name="showGross" ${B.showGross ? 'checked' : ''}> Mostrar valores com impostos</label></div>
+    ${rev ? `<p class="muted small">A proposta ${esc(rev.prop.code)} passa para "Substituída" e a nova recebe o código ${esc(revCode(rev))}.</p>` : `<p class="muted small">A proposta é salva no Histórico com o próximo código (${esc(nextPropCode())}) e o PDF é baixado em seguida.</p>`}`,
+    onOpen: b => { const d = b.querySelector('[name=days]'), u = b.querySelector('[name=until]');
+      d.addEventListener('input', () => { if (+d.value > 0) u.value = addDaysISO(todayISO(), +d.value); });
+      u.addEventListener('change', () => { if (u.value) d.value = Math.max(1, daysTo(u.value)); }); },
+    actions:[{ label:'Cancelar' }, { label:'Gerar e baixar PDF', primary:true, fn: b => {
+      const until = val(b, 'until'), email = val(b, 'email').trim();
+      if (!until || daysTo(until) < 0) { toast('Informe uma validade a partir de hoje.'); return false; }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('E-mail do contato inválido.'); return false; }
+      let h = fromHist;
+      if (!h) { saveHistory('Proposta'); h = db.history[0]; }
+      const code = rev ? revCode(rev) : nextPropCode();
+      h.prop = { code, base: rev ? rev.prop.base || rev.prop.code : code, rev: rev ? (rev.prop.rev || 0) + 1 : 0, revOf: rev ? rev.prop.code : null,
+        issuedAt: nowISO(), validDays: Math.max(1, daysTo(until)), validUntil: until, status:'Gerada',
+        ref: val(b, 'ref').trim(), contact: val(b, 'contact').trim(), email, note: val(b, 'note').trim(),
+        showRate: !!val(b, 'showRate'), showGross: !!val(b, 'showGross'), issuer: B.issuer,
+        totals: { clif: r.totals.clif, repasse: r.totals.repasse, imo: r.totals.imo, discount: r.discount || 0 }, quote: { code: r.status.code, label: r.status.label }, events: [] };
+      propEvent(h, 'Proposta gerada', code + (rev ? ' (revisão de ' + rev.prop.code + ')' : ''));
+      if (rev) { rev.prop.status = 'Substituida'; rev.prop.supersededBy = code; propEvent(rev, 'Substituída', 'pela revisão ' + code); delete sim.revOf; }
+      audit('Proposta gerada', code, entName(h.customer) + ' · ' + brl(h.net) + ' · válida até ' + dBR(until));
+      persist(); if (ui.page === 'historico' || ui.page === 'simulador') rerenderPage();
+      propPDF(h);
+    } }] });
+}
+const revCode = p => { const base = p.prop.base || p.prop.code; const n = Math.max(0, ...db.history.filter(h => h.prop && (h.prop.base || h.prop.code) === base).map(h => h.prop.rev || 0)) + 1; return base + '-R' + n; };
+
+// ---------- PDF (jsPDF + AutoTable, carregados só na primeira geração) ----------
+let JSPDF_P = null;
+function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error(src)); }; document.head.appendChild(s); }); }
+function loadJsPDF() {
+  const ready = () => window.jspdf && window.jspdf.jsPDF && (window.jspdf.jsPDF.API.autoTable || window.autoTable);
+  if (ready()) return Promise.resolve();
+  return JSPDF_P = JSPDF_P || (async () => {
+    const sets = [['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
+      ['https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js', 'https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js']];
+    for (const [a, t] of sets) { try { if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript(a); if (!ready()) await loadScript(t); if (ready()) return; } catch (e) { /* tenta o próximo */ } }
+    JSPDF_P = null; throw new Error('Não foi possível carregar o gerador de PDF.');
+  })();
+}
+// Fontes padrão do PDF usam WinAnsi: troca caracteres fora dessa tabela
+const pdfTxt = s => String(s == null ? '' : s).replace(/[\u2212\u2013]/g, '-').replace(/[\u202F\u2009]/g, ' ').replace(/[\u2264]/g, '<=').replace(/[\u2265]/g, '>=').replace(/[^\x00-\xFF\u20AC\u2014\u2022\u2026\u201C\u201D\u2018\u2019]/g, '');
+async function propPDF(h) {
+  try { await loadJsPDF(); } catch (e) { toast(e.message + ' Verifique a conexão e tente de novo.'); return; }
+  try { const doc = buildPropPDF(h); await savePDF(h.prop.code + ' - ' + entName(h.customer).replace(/[\\/:*?"<>|]/g, '').slice(0, 40) + '.pdf', doc.output('arraybuffer')); }
+  catch (e) { console.error(e); toast('Erro ao montar o PDF: ' + (e.message || e)); }
+}
+async function savePDF(filename, data) {
+  let dl = null;
+  try { if (window.claude && typeof window.claude.use === 'function') dl = await window.claude.use('downloads'); } catch (e) { dl = null; }
+  if (dl) return saveFile(filename, data);
+  const url = URL.createObjectURL(new Blob([data], { type:'application/pdf' }));
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('PDF ' + filename + ' baixado.');
+}
+function buildPropPDF(h) {
+  const { jsPDF } = window.jspdf, p = h.prop, s = h.sim, B = propCfg();
+  const doc = new jsPDF({ unit:'mm', format:'a4' }), W = 210, M = 14, CW = W - 2 * M;
+  const AT = (o) => doc.autoTable ? doc.autoTable(o) : window.autoTable(doc, o);
+  const iss = entBy(p.issuer || B.issuer) || { name: 'Empresa emitente' }, cli = entBy(h.customer) || { name: entName(h.customer) }, co = B.company || {};
+  const ACC = [36, 87, 214], INK = [17, 24, 39], MUT = [107, 114, 128], LINE = [226, 232, 240];
+  const T = (t, x, y, o) => doc.text(pdfTxt(t), x, y, o);
+  doc.setProperties({ title: 'Proposta ' + p.code, subject: 'Proposta comercial', author: pdfTxt(iss.name), creator: 'Simulador CLIF' });
+  // logos: caixa de 48 × 20 mm, proporção mantida
+  const logo = (id, x, align) => { const L = B.logos[id]; if (!L || !L.data) return false; const r = Math.min(48 / L.w, 20 / L.h), w = L.w * r, hh = L.h * r;
+    try { doc.addImage(L.data, L.fmt || 'PNG', align === 'right' ? x - w : x, 12 + (20 - hh) / 2, w, hh); return true; } catch (e) { return false; } };
+  const hasL = logo(iss.id, M, 'left'), hasR = logo(cli.id, W - M, 'right');
+  doc.setTextColor(...INK);
+  if (!hasL) { doc.setFont('helvetica', 'bold'); doc.setFontSize(13); T(iss.name, M, 24, { maxWidth: 80 }); }
+  if (!hasR) { doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...MUT); T(cli.name, W - M, 24, { align:'right', maxWidth: 70 }); }
+  // faixa do título
+  let y = 38; doc.setFillColor(...ACC); doc.rect(M, y, CW, 14, 'F'); doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); T('PROPOSTA COMERCIAL', M + 4, y + 9.2);
+  doc.setFontSize(11); T(p.code, W - M - 4, y + 6.2, { align:'right' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+  T('Emitida em ' + dBR(p.issuedAt) + ' · válida até ' + dBR(p.validUntil), W - M - 4, y + 11, { align:'right' });
+  y += 20;
+  // emitente | cliente
+  const box = (x, w, title, rows) => { doc.setTextColor(...ACC); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); T(title.toUpperCase(), x, y);
+    doc.setTextColor(...INK); doc.setFontSize(10.5); const nm = doc.splitTextToSize(pdfTxt(rows[0]), w); doc.text(nm, x, y + 5); let yy = y + 5 + nm.length * 4.6;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.8); doc.setTextColor(...MUT);
+    for (const r of rows.slice(1).filter(Boolean)) { const t = doc.splitTextToSize(pdfTxt(r), w); doc.text(t, x, yy); yy += t.length * 4; } return yy; };
+  const cw = (CW - 8) / 2;
+  const y1 = box(M, cw, 'Proponente', [iss.name, co.cnpj && 'CNPJ ' + co.cnpj, co.address, [iss.city, iss.uf].filter(Boolean).join(' / ') || '', [co.phone || iss.phone, co.email || iss.email].filter(Boolean).join(' · '), co.site]);
+  const y2 = box(M + cw + 8, cw, 'Cliente', [cli.name, [cli.city, cli.uf].filter(Boolean).join(' / '), p.contact && 'A/C ' + p.contact, p.email || (!p.contact && cli.email) || '', cli.phone, p.ref && 'Referência: ' + p.ref]);
+  y = Math.max(y1, y2) + 3;
+  // dados da operação
+  const g = grpBy(h.group) || {}, f = g.flags || {}, cur = s.currency || 'BRL';
+  const unitLbl = f.unit === 'AWB' ? 'AWBs' : f.unit === 'VEICULO' ? 'Veículos' : f.unit === 'AG' ? 'Containers recebidos' : 'Containers';
+  const op = [['Operação', grpLabel(h.group)], [unitLbl, String(s.qty)]];
+  if (!f.unit) op.push(['Tipo de container', (ctBy(s.ct) || {}).name || s.ct], ['Regime', s.regime]);
+  if (f.ag) op.push(['Posições pallet / bin', (s.ag.pallets || 0) + ' / ' + (s.ag.bins || 0)], ['Quinzenas', String(s.ag.quinzenas)], ['Valor da carga', brl(+s.ag.valor || 0)]);
+  else { op.push(['Permanência', s.days + ' dia(s)' + (s.dtIn && s.dtOut ? ' (' + dBR(s.dtIn) + ' a ' + dBR(s.dtOut) + ')' : '')]);
+    op.push(['CIF', (cur === 'BRL' ? brl(+s.cif || 0) : cur + ' ' + num(+s.cif || 0, 2) + ' (' + brl(h.cifBRL) + ')') + (s.cifMode === 'porUnidade' ? ' por unidade' : '')]);
+    const fl = [s.imo || f.imo ? 'Carga IMO' : '', s.peacao ? 'Peação' : '', s.rodas ? 'Sobre rodas (' + (s.veiculos || 0) + ' veículo(s))' : '', s.oog || f.oog ? 'Excesso' : ''].filter(Boolean);
+    if (fl.length) op.push(['Condições', fl.join(', ')]); }
+  AT({ startY: y, margin: { left: M, right: M }, theme:'plain', head: [[{ content:'DADOS DA OPERAÇÃO', colSpan: 4 }]],
+    body: op.reduce((a, x, i) => { if (i % 2 === 0) a.push([x[0], x[1], '', '']); else a[a.length - 1].splice(2, 2, x[0], x[1]); return a; }, []).map(r => r.map(pdfTxt)),
+    styles: { fontSize: 8.8, cellPadding: { top: 1.4, bottom: 1.4, left: 2, right: 2 }, textColor: INK },
+    headStyles: { fontSize: 8, textColor: ACC, fontStyle:'bold', cellPadding: { top: 0, bottom: 1.5, left: 0, right: 0 } },
+    columnStyles: { 0: { textColor: MUT, cellWidth: 32 }, 2: { textColor: MUT, cellWidth: 32 } },
+    didDrawCell: d => { if (d.section === 'body' && d.column.index === 0) { doc.setDrawColor(...LINE); doc.line(M, d.cell.y + d.cell.height, W - M, d.cell.y + d.cell.height); } } });
+  y = doc.lastAutoTable.finalY + 6;
+  // serviços
+  const showRate = p.showRate !== false, showGross = !!p.showGross;
+  const head = ['Serviço', ...(showRate ? ['Qtd', 'Tarifa'] : []), 'Valor (R$)', ...(showGross ? ['Com impostos'] : [])];
+  const rows = h.lines.map(l => { const nm = l.name + (l.discPct && +l.discPct !== +(s.descClif || 0) ? '\nDesconto de ' + String(l.discPct).replace('.', ',') + '% sobre ' + brl(l.preDisc) : '');
+    return [nm, ...(showRate ? [l.qty == null ? '—' : num(l.qty, l.qty % 1 ? 2 : 0), rateTxt(l)] : []), l.amount == null ? 'Sob consulta' : brl(l.amount), ...(showGross ? [l.gross == null ? '—' : brl(l.gross)] : [])].map(pdfTxt); });
+  const ncol = head.length, right = {}; for (let i = 1; i < ncol; i++) right[i] = { halign:'right', cellWidth: i === ncol - 1 || (showGross && i === ncol - 2) ? 28 : 24 };
+  AT({ startY: y, margin: { left: M, right: M }, head: [head.map(pdfTxt)], body: rows, theme:'striped',
+    headStyles: { fillColor: ACC, textColor: 255, fontSize: 8.8, fontStyle:'bold' }, styles: { fontSize: 8.6, cellPadding: 1.8, textColor: INK, overflow:'linebreak' },
+    alternateRowStyles: { fillColor: [244, 247, 252] }, columnStyles: right,
+    didParseCell: d => { if (d.section === 'head' && d.column.index > 0) d.cell.styles.halign = 'right'; } });
+  y = doc.lastAutoTable.finalY + 4;
+  // totais
+  const tt = p.totals || {}, tot = [];
+  if (tt.discount) tot.push(['Total antes dos descontos', brl(round2(h.net + tt.discount))], ['Descontos' + (+s.descClif ? ' (' + String(s.descClif).replace('.', ',') + '% nas tarifas CLIF)' : ''), '-' + brl(tt.discount)]);
+  tot.push(['Serviços CLIF', brl(tt.clif != null ? tt.clif : h.net)]);
+  if (tt.repasse) tot.push(['Repasses portuários', brl(tt.repasse)]);
+  if (tt.imo) tot.push(['Adicional IMO', brl(tt.imo)]);
+  const need = tot.length * 5.5 + 16; if (y + need > 280) { doc.addPage(); y = 20; }
+  const tx = W - M - 90; doc.setFontSize(9);
+  for (const [k, v] of tot) { doc.setTextColor(...MUT); doc.setFont('helvetica', 'normal'); T(k, tx, y + 4); doc.setTextColor(...INK); T(v, W - M, y + 4, { align:'right' }); y += 5.5; }
+  doc.setFillColor(...ACC); doc.rect(tx - 3, y + 1, 93, 10, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+  T('Total sem impostos', tx, y + 7.6); T(brl(h.net), W - M - 2, y + 7.6, { align:'right' }); y += 12;
+  if (showGross) { doc.setTextColor(...MUT); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); T('Total com impostos: ' + brl(h.gross), W - M - 2, y + 4, { align:'right' }); y += 6; }
+  const q = p.quote || {};
+  const sob = h.lines.some(l => l.amount == null);
+  if (q.code && q.code !== 'pronta' || sob) { y += 2; doc.setFillColor(254, 243, 199); doc.setFont('helvetica', 'normal'); const msg = doc.splitTextToSize(pdfTxt('Estimativa' + (q.label ? ' (' + q.label + ')' : '') + '. ' + (sob ? 'Os itens sob consulta serão cotados e confirmados antes do aceite.' : 'Os valores serão confirmados antes do aceite.')), CW - 8);
+    doc.rect(M, y, CW, msg.length * 4 + 4, 'F'); doc.setTextColor(146, 64, 14); doc.setFontSize(8.6); doc.text(msg, M + 4, y + 5); y += msg.length * 4 + 7; }
+  // observações e condições
+  const para = (title, text) => { if (!text) return; const lines = doc.splitTextToSize(pdfTxt(text), CW); if (y + 10 + Math.min(lines.length, 6) * 4 > 280) { doc.addPage(); y = 20; }
+    y += 4; doc.setTextColor(...ACC); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); T(title.toUpperCase(), M, y); y += 4.5;
+    doc.setTextColor(...INK); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.6);
+    for (const ln of lines) { if (y > 282) { doc.addPage(); y = 20; } doc.text(ln, M, y); y += 4; } };
+  para('Observações', p.note);
+  para('Condições gerais', (B.terms || '').split('\n').filter(x => x.trim()).map(x => '• ' + x.trim()).join('\n') + '\nProposta válida até ' + dBR(p.validUntil) + '.');
+  // aceite
+  if (y + 30 > 282) { doc.addPage(); y = 20; }
+  y += 16; doc.setDrawColor(...MUT); doc.line(M, y, M + 78, y); doc.line(W - M - 78, y, W - M, y);
+  doc.setFontSize(8.4); doc.setTextColor(...MUT); T(iss.name, M, y + 4, { maxWidth: 78 }); T('De acordo: ' + cli.name, W - M - 78, y + 4, { maxWidth: 78 });
+  T('Data: ____/____/______', W - M - 78, y + 12);
+  // rodapé em todas as páginas
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...LINE); doc.line(M, 287, W - M, 287); doc.setFontSize(7.5); doc.setTextColor(...MUT); doc.setFont('helvetica', 'normal');
+    T((B.footer || iss.name) + ' · ' + p.code, M, 291, { maxWidth: CW - 30 }); T('Página ' + i + ' de ' + n, W - M, 291, { align:'right' }); }
+  return doc;
+}
+
+// ---------- gestão: ações sobre a proposta ----------
+function propSetStatus(h, st, extra) {
+  const old = propSt(h.prop); h.prop.status = st; Object.assign(h.prop, extra || {});
+  if (st === 'Enviada') h.prop.sentAt = h.prop.sentAt || nowISO();
+  if (st === 'Aceita' || st === 'Recusada') h.prop.decidedAt = nowISO();
+  propEvent(h, PROP_ST[st][0], (old !== st ? old + ' → ' + PROP_ST[st][0] : '') + (extra && extra.reason ? ' · ' + extra.reason : ''));
+  audit('Proposta ' + PROP_ST[st][0].toLowerCase(), h.prop.code, entName(h.customer) + ' · ' + brl(h.net) + (extra && extra.reason ? ' · ' + extra.reason : ''));
+  persist(); rerenderPage(); toast(h.prop.code + ': ' + PROP_ST[st][0] + '.');
+}
+const PROP_REASONS = ['Preço', 'Prazo', 'Escolheu concorrente', 'Operação cancelada', 'Sem retorno do cliente', 'Outro'];
+function propDecideDlg(h, st) {
+  openDialog({ title: (st === 'Aceita' ? 'Registrar aceite · ' : st === 'Recusada' ? 'Registrar recusa · ' : 'Cancelar · ') + h.prop.code, body:`
+    <div class="fg"><div class="f"><label>Data</label><input type="date" name="d" value="${todayISO()}" max="${todayISO()}"></div>
+    ${st === 'Recusada' ? `<div class="f" style="grid-column:span 2"><label>Motivo</label><select name="why">${PROP_REASONS.map(x => `<option>${x}</option>`).join('')}</select></div>` : ''}</div>
+    <div class="f" style="margin-top:10px"><label>${st === 'Aceita' ? 'Observação (ex.: quem aceitou, pedido, e-mail)' : 'Detalhe'}</label><textarea name="obs" maxlength="500"></textarea></div>`,
+    actions:[{ label:'Voltar' }, { label: st === 'Aceita' ? 'Marcar como aceita' : st === 'Recusada' ? 'Marcar como recusada' : 'Cancelar proposta', primary: st === 'Aceita', danger: st !== 'Aceita', fn: b => {
+      const d = val(b, 'd'), obs = val(b, 'obs').trim(), why = val(b, 'why');
+      propSetStatus(h, st, { decisionDate: d, reason: [why, obs].filter(Boolean).join(' · ') });
+    } }] });
+}
+function propDetail(h) {
+  const p = h.prop, st = propSt(p), open = st === 'Gerada' || st === 'Enviada' || st === 'Vencida', edit = can('salvar');
+  const dl = daysTo(p.validUntil);
+  openDialog({ title: p.code + ' · ' + entName(h.customer), wide:true, body:`
+    <div class="actions" style="margin:0 0 10px">${propBadge(p)}${stateBadge(h.state)}${p.revOf ? `<span class="badge">revisão de ${esc(p.revOf)}</span>` : ''}${p.supersededBy ? `<span class="badge">substituída por ${esc(p.supersededBy)}</span>` : ''}</div>
+    <div class="cols c3">
+      <div class="kv"><span class="muted">Emitida em</span><span>${esc(dt(p.issuedAt))}</span></div>
+      <div class="kv"><span class="muted">Validade</span><span>${dBR(p.validUntil)}${open ? ` <span class="${dl < 0 ? 'neg' : dl <= 3 ? 'warn' : 'muted'} small">(${dl < 0 ? 'venceu há ' + -dl + ' dia(s)' : dl === 0 ? 'vence hoje' : 'faltam ' + dl + ' dia(s)'})</span>` : ''}</span></div>
+      <div class="kv"><span class="muted">Total sem impostos</span><span><b>${brl(h.net)}</b></span></div>
+      <div class="kv"><span class="muted">Operação</span><span>${esc(grpLabel(h.group))}</span></div>
+      <div class="kv"><span class="muted">Contato</span><span>${esc([p.contact, p.email].filter(Boolean).join(' · ') || '—')}</span></div>
+      <div class="kv"><span class="muted">Referência</span><span>${esc(p.ref || '—')}</span></div>
+      <div class="kv"><span class="muted">Enviada em</span><span>${p.sentAt ? esc(dt(p.sentAt)) : '—'}</span></div>
+      <div class="kv"><span class="muted">Decisão</span><span>${p.decidedAt ? esc(dBR(p.decisionDate || p.decidedAt)) + (p.reason ? ' · ' + esc(p.reason) : '') : '—'}</span></div>
+      <div class="kv"><span class="muted">Simulação</span><span>${esc(h.id)} · ${esc(h.user)}</span></div>
+    </div>
+    ${p.note ? `<div class="alert info" style="margin-top:10px">${ic('info')}<span>${esc(p.note)}</span></div>` : ''}
+    <div class="subh">Serviços</div>
+    <div class="gpanel"><div class="ginner"><div class="gwrap"><table class="g"><thead><tr><th>Serviço</th><th class="num">Qtd</th><th class="num">Tarifa</th><th class="num">Sem impostos</th></tr></thead><tbody>
+    ${h.lines.map(l => `<tr><td class="wrap">${esc(l.name)}</td><td class="num">${l.qty == null ? '—' : num(l.qty, l.qty % 1 ? 2 : 0)}</td><td class="num">${rateTxt(l)}</td><td class="num">${l.amount == null ? '<span class="muted">sob consulta</span>' : brl(l.amount)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td>Total</td><td></td><td></td><td class="num">${brl(h.net)}</td></tr></tfoot></table></div></div></div>
+    <div class="subh">Histórico da proposta</div>
+    <ul class="clean small">${(p.events || []).map(e => `<li><b>${esc(e.what)}</b> · ${esc(dt(e.at))} · ${esc(e.user)}${e.detail ? ' · ' + esc(e.detail) : ''}</li>`).join('') || '<li class="muted">Sem eventos.</li>'}</ul>`,
+    actions:[
+      { label:'Baixar PDF', fn: () => { propPDF(h); return false; } },
+      ...(edit && open && st !== 'Enviada' ? [{ label:'Marcar como enviada', fn: () => propSetStatus(h, 'Enviada') }] : []),
+      ...(edit && open ? [{ label:'Recusada', danger:true, fn: () => { setTimeout(() => propDecideDlg(h, 'Recusada'), 0); } }, { label:'Aceita', primary:true, fn: () => { setTimeout(() => propDecideDlg(h, 'Aceita'), 0); } }] : []),
+      ...(edit && open ? [{ label:'Cancelar proposta', fn: () => { setTimeout(() => propDecideDlg(h, 'Cancelada'), 0); } }] : []),
+      ...(edit && (open || st === 'Recusada') ? [{ label:'Revisar (nova versão)', fn: () => { sim = Object.assign(clone(DEFAULT_SIM), clone(h.sim)); sim.revOf = p.code; delete sim.scenarioId; persist(); go('simulador'); toast('Ajuste a simulação e clique em "Gerar proposta" para emitir a revisão de ' + p.code + '.'); } }] : []),
+      ...(edit && (st === 'Aceita' || st === 'Recusada' || st === 'Cancelada') ? [{ label:'Reabrir negociação', fn: () => propSetStatus(h, 'Enviada', { decidedAt: null, decisionDate: null, reason: '' }) }] : []),
+      { label:'Ver simulação', fn: () => { setTimeout(() => histDetail(h), 0); } }] });
+}
+
+// ---------- Histórico: simulações e propostas, com painel de gestão ----------
+PAGES.historico = { title:'Histórico', sub:'Simulações e propostas: validade, envio e aceite',
+  render() {
+    const P = propList(), cnt = s => P.filter(h => propSt(h.prop) === s);
+    const sum = a => a.reduce((t, h) => t + (h.net || 0), 0);
+    const acc = cnt('Aceita'), rec = cnt('Recusada'), pend = [...cnt('Gerada'), ...cnt('Enviada')], venc = cnt('Vencida');
+    const soon = pend.filter(h => daysTo(h.prop.validUntil) <= 7);
+    const conv = acc.length + rec.length ? acc.length / (acc.length + rec.length) * 100 : null;
+    const fv = GS.hist && GS.hist.f.prop || '';
+    const kpi = (l, v, d, k, color) => `<button type="button" class="card kpi lkc${fv === k ? ' on' : ''}" data-act="histKpi" data-k="${k}" aria-pressed="${fv === k}" title="${fv === k ? 'Mostrar tudo' : 'Filtrar a grade'}" style="--kc:${color}"><div class="l">${l}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</button>`;
+    const custs = [...new Set(db.history.map(h => h.customer))].map(c => [c, entName(c)]);
+    const grps = [...new Set(db.history.map(h => h.group))].map(g => [g, grpLabel(g)]);
+    return `<div class="cols c4 histkpis nomt" style="margin-bottom:14px">
+      ${kpi('Propostas emitidas', P.length, brl(sum(P)) + ' sem impostos', '_all', '#2457D6')}
+      ${kpi('Em aberto', pend.length, brl(sum(pend)) + (soon.length ? ' · ' + soon.length + ' vence(m) em 7 dias' : ''), '_open', '#B45309')}
+      ${kpi('Aceitas', acc.length, brl(sum(acc)) + (conv == null ? '' : ' · conversão ' + num(conv, 0) + '%'), 'Aceita', '#15803D')}
+      ${kpi('Recusadas / vencidas', rec.length + venc.length, rec.length + ' recusada(s) · ' + venc.length + ' vencida(s)', '_lost', '#C62828')}
+    </div>
+    ${gridHTML({ id:'hist', rows: () => db.history, placeholder:'Pesquisar por código, cliente, operação…', empty:'Nenhuma simulação salva ainda.',
+      toolbar: can('salvar') ? `<button class="btn sm" data-go="propcfg">${ic('tune')} Proposta e logos</button>` : '',
+      filters:[{ k:'prop', label:'Proposta', get: h => h.prop ? propSt(h.prop) : '_none', match: (h, v) => v === '_all' ? !!h.prop : v === '_open' ? ['Gerada', 'Enviada'].includes(propSt(h.prop)) : v === '_lost' ? ['Recusada', 'Vencida'].includes(propSt(h.prop)) : (h.prop ? propSt(h.prop) : '_none') === v,
+          opts:[['_all','Todas as propostas'],['_open','Em aberto'],...Object.keys(PROP_ST).map(k => [k, PROP_ST[k][0]]),['_lost','Recusadas ou vencidas'],['_none','Sem proposta (só simulação)']] },
+        { k:'customer', label:'Cliente', get: h => h.customer, opts: custs }, { k:'group', label:'Operação', get: h => h.group, opts: grps },
+        { k:'state', label:'Situação', get: h => h.state, opts: Object.entries(STATE_TXT).map(([k, v]) => [k, v[0]]) }],
+      stripe: h => h.prop ? (PROP_ST[propSt(h.prop)] || [])[2] || '#6B7280' : h.approval === 'Aprovada' ? '#15803D' : STATE_TXT[h.state][1] === 'neg' ? '#C62828' : '#CBD5E1',
+      onRow: h => h.prop ? propDetail(h) : histDetail(h),
+      columns:[{ k:'code', label:'Proposta', w:'150px', get: h => h.prop ? h.prop.code : '', html: h => h.prop ? `<b>${esc(h.prop.code)}</b>` : '<span class="muted small">só simulação</span>' },
+        { k:'id', label:'Simulação', w:'84px', hide:true }, { k:'at', label:'Data', get: h => h.prop ? h.prop.issuedAt : h.at, html: h => esc(dt(h.prop ? h.prop.issuedAt : h.at)) }, { k:'user', label:'Usuário', hide:true },
+        { k:'customer', label:'Cliente', get: h => entName(h.customer) }, { k:'group', label:'Operação', get: h => grpLabel(h.group) },
+        { k:'net', label:'Sem impostos', num:true, get: h => h.net, html: h => brl(h.net) }, { k:'gross', label:'Com impostos', num:true, hide:true, get: h => h.gross, html: h => brl(h.gross) },
+        { k:'valid', label:'Validade', get: h => h.prop ? h.prop.validUntil : '', html: h => { if (!h.prop) return ''; const st = propSt(h.prop), d = daysTo(h.prop.validUntil); return esc(dBR(h.prop.validUntil)) + (st === 'Gerada' || st === 'Enviada' ? ` <span class="small ${d <= 3 ? 'warn' : 'muted'}">${d === 0 ? 'hoje' : d + 'd'}</span>` : ''); } },
+        { k:'pst', label:'Status da proposta', get: h => h.prop ? (PROP_ST[propSt(h.prop)] || [propSt(h.prop)])[0] : '', html: h => h.prop ? propBadge(h.prop) : '' },
+        { k:'contact', label:'Contato', hide:true, get: h => h.prop ? [h.prop.contact, h.prop.email].filter(Boolean).join(' · ') : '' },
+        { k:'state', label:'Situação do cálculo', hide:true, get: h => STATE_TXT[h.state][0], html: h => stateBadge(h.state) },
+        { k:'n', label:'Serviços', num:true, hide:true, get: h => h.lines.length }] })}`;
+  } };
+ACT.histKpi = el => { GS.hist = GS.hist || { q:'', f:{}, sort:null, page:0, sel:new Set(), hidden:new Set() }; const k = el.dataset.k; GS.hist.f.prop = GS.hist.f.prop === k ? '' : k; GS.hist.page = 0; rerenderPage(); };
+
+// ---------- Sistema · Proposta e logos ----------
+PAGES.propcfg = { title:'Proposta e logos', sub:'Empresa proponente, logos dos clientes, validade e condições do PDF',
+  render() {
+    const B = propCfg(), edit = can('salvar'), ro = edit ? '' : 'disabled', co = B.company;
+    const provs = db.entities.filter(e => e.roles.includes('Provedor') || e.roles.includes('Entidade comercial'));
+    const iss = entBy(B.issuer);
+    const logoBox = (id, big) => { const L = B.logos[id]; return `<div class="logobox${big ? ' big' : ''}">${L ? `<img src="${L.data}" alt="Logo">` : '<span class="muted small">sem logo</span>'}</div>`; };
+    const logoBtns = id => edit ? `<label class="btn sm">${ic('upload')} ${B.logos[id] ? 'Trocar' : 'Enviar logo'}<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-act-change="logoUp" data-id="${esc(id)}" hidden></label>${B.logos[id] ? `<button class="btn sm dan" data-act="logoDel" data-id="${esc(id)}">Remover</button>` : ''}` : '';
+    const F = (k, l, ph, span) => `<div class="f"${span ? ' style="grid-column:span ' + span + '"' : ''}><label>${l}</label><input type="text" value="${esc(co[k] || '')}" placeholder="${esc(ph || '')}" data-act-change="coSet" data-k="${k}" maxlength="160" ${ro}></div>`;
+    return `${edit ? '' : noPerm('a configuração da proposta')}
+    <div class="cols c2 nomt">
+      <div class="card"><h2>${ic('truck')} Empresa proponente</h2>
+        <div class="row" style="align-items:center;gap:14px;margin-bottom:12px">${iss ? logoBox(iss.id, true) : ''}<div class="actions">${iss ? logoBtns(iss.id) : ''}</div></div>
+        <div class="fg">
+          <div class="f" style="grid-column:span 3"><label>Empresa que emite a proposta</label><select data-act-change="propIssuer" ${ro}>${provs.map(e => `<option value="${e.id}" ${B.issuer === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select><span class="hint">Lista as entidades com papel Provedor ou Entidade comercial (Clientes e regras). Município, UF, e-mail e telefone vêm do cadastro da entidade.</span></div>
+          ${F('cnpj', 'CNPJ', '00.000.000/0001-00')}${F('phone', 'Telefone (opcional)', 'usa o da entidade')}${F('email', 'E-mail (opcional)', 'usa o da entidade')}
+          ${F('address', 'Endereço', 'Rua, número, bairro, CEP', 2)}${F('site', 'Site', 'www.empresa.com.br')}
+        </div></div>
+      <div class="card"><h2>${ic('doc')} Documento</h2><div class="fg">
+          <div class="f"><label>Prefixo do código</label><input type="text" value="${esc(B.prefix)}" maxlength="8" data-act-change="propSet" data-k="prefix" ${ro}><span class="hint">Próximo: ${esc(nextPropCode())}</span></div>
+          <div class="f"><label>Validade padrão (dias)</label><input type="number" min="1" max="365" value="${esc(B.validDays)}" data-act-change="propSet" data-k="validDays" ${ro}></div>
+          <div class="f"><label>&nbsp;</label><button class="btn" data-act="propPreview">${ic('doc')} Ver PDF de exemplo</button></div></div>
+        <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" data-act-change="propFlag" data-k="showRate" ${B.showRate ? 'checked' : ''} ${ro}> Mostrar quantidade e tarifa por padrão</label>
+          <label class="chk"><input type="checkbox" data-act-change="propFlag" data-k="showGross" ${B.showGross ? 'checked' : ''} ${ro}> Mostrar valores com impostos por padrão</label></div>
+        <div class="f" style="margin-top:10px"><label>Condições gerais (uma por linha)</label><textarea rows="6" data-act-change="propSet" data-k="terms" maxlength="3000" ${ro}>${esc(B.terms)}</textarea></div>
+        <div class="f" style="margin-top:10px"><label>Rodapé do PDF</label><input type="text" value="${esc(B.footer)}" placeholder="${esc(iss ? iss.name : '')}" maxlength="160" data-act-change="propSet" data-k="footer" ${ro}></div></div>
+    </div>
+    <h2 style="font-size:15px;margin:24px 0 6px">Logos dos clientes</h2>
+    <p class="muted small" style="margin-top:0">O logo do cliente sai no canto direito do cabeçalho. Sem logo, o PDF mostra o nome. Imagens são reduzidas para no máximo 600 px e ficam salvas neste navegador.</p>
+    ${gridHTML({ id:'plogos', rows: () => db.entities.filter(e => e.roles.includes('Cliente')), pageSize:10, placeholder:'Pesquisar cliente',
+      columns:[{ k:'logo', label:'Logo', sort:false, w:'140px', html: r => logoBox(r.id) }, { k:'name', label:'Cliente', wrap:true }, { k:'city', label:'Município / UF', get: r => [r.city, r.uf].filter(Boolean).join(' / ') },
+        { k:'email', label:'E-mail', get: r => r.email || '' }, { k:'act', label:'', sort:false, html: r => `<div class="actions">${logoBtns(r.id)}</div>` }] })}`;
+  } };
+ACT_CHANGE.propIssuer = el => { const B = propCfg(); B.issuer = el.value; audit('Proposta: emitente', 'Proposta e logos', entName(el.value)); persist(); rerenderPage(); };
+ACT_CHANGE.coSet = el => { propCfg().company[el.dataset.k] = el.value.trim(); persist(); toast('Salvo.'); };
+ACT_CHANGE.propSet = el => { const B = propCfg(), k = el.dataset.k; let v = el.value;
+  if (k === 'validDays') { v = Math.round(+v); if (!(v >= 1 && v <= 365)) { toast('Validade entre 1 e 365 dias.'); el.value = B.validDays; return; } }
+  if (k === 'prefix') { v = v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (!v) { el.value = B.prefix; return toast('Informe um prefixo.'); } }
+  B[k] = v; audit('Proposta: configuração', k, String(v).slice(0, 80)); persist(); if (k === 'prefix') rerenderPage(); else toast('Salvo.'); };
+ACT_CHANGE.propFlag = el => { propCfg()[el.dataset.k] = el.checked; persist(); };
+ACT_CHANGE.logoUp = el => {
+  const file = el.files && el.files[0], id = el.dataset.id; if (!file) return;
+  if (file.size > 5 * 1024 * 1024) { toast('Imagem acima de 5 MB.'); el.value = ''; return; }
+  const rd = new FileReader();
+  rd.onload = () => { const img = new Image(); img.onload = () => {
+    const sc = Math.min(1, 600 / Math.max(img.naturalWidth || 600, img.naturalHeight || 200)), w = Math.max(1, Math.round((img.naturalWidth || 600) * sc)), hh = Math.max(1, Math.round((img.naturalHeight || 200) * sc));
+    const c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, hh);
+    const jpg = file.type === 'image/jpeg'; const data = c.toDataURL(jpg ? 'image/jpeg' : 'image/png', 0.9);
+    propCfg().logos[id] = { data, w, h: hh, fmt: jpg ? 'JPEG' : 'PNG', name: file.name.slice(0, 80) };
+    audit('Logo atualizado', id, entName(id)); persist(); rerenderPage(); toast('Logo de ' + entName(id) + ' salvo.');
+  }; img.onerror = () => toast('Não foi possível ler a imagem.'); img.src = rd.result; };
+  rd.readAsDataURL(file);
+};
+ACT.logoDel = el => confirmDlg('Remover logo', 'Remover o logo de <b>' + esc(entName(el.dataset.id)) + '</b>?', 'Remover', () => { delete propCfg().logos[el.dataset.id]; audit('Logo removido', el.dataset.id, entName(el.dataset.id)); persist(); rerenderPage(); }, true);
+ACT.propPreview = () => {
+  const r = curResult(), B = propCfg();
+  const h = { id:'EXEMPLO', customer: sim.customer, group: sim.group, sim: clone(sim), net: r.net, gross: r.gross, cifBRL: r.cifBRL, state: r.state,
+    lines: r.lines.map(l => ({ svc:l.svc, name:l.name, qty:l.qty, rate:l.rate, basis:l.basis, condType:l.condType, amount:l.amount, gross:l.gross, discPct:l.discPct || null, preDisc:l.preDisc ?? null })),
+    prop: { code: nextPropCode() + ' (exemplo)', issuedAt: nowISO(), validUntil: addDaysISO(todayISO(), B.validDays), issuer: B.issuer, showRate: B.showRate, showGross: B.showGross,
+      contact:'', email:'', note:'Exemplo gerado com a simulação atual. Nada foi salvo no histórico.', totals: { clif: r.totals.clif, repasse: r.totals.repasse, imo: r.totals.imo, discount: r.discount || 0 }, quote: { code: r.status.code, label: r.status.label } } };
+  propPDF(h);
+};
 
 // ---------- Catálogo de serviços ----------
 // KPIs da tela 1: um card por categoria (mais o total); clicar filtra o grid pela categoria, clicar de novo ou no total limpa
