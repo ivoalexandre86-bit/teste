@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2457D6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Simulador CLIF">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <title>Simulador CLIF</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -401,6 +409,17 @@ details.cols.acts .menu .btn{display:flex;width:100%;justify-content:flex-start;
 .lk-fake i{background:var(--card);border:1px solid var(--line);border-radius:10px}.lk-fake i.w{grid-column:span 3;grid-row:span 2}
 .lk-empty{position:absolute;inset:0;display:grid;place-items:center}
 @media (max-width:760px){.lk-wmctl{grid-template-columns:1fr}.wm-layer{left:64px}}
+
+/* PWA: botão e instruções de instalação */
+.pwa-fab{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:900;display:flex;align-items:center;gap:4px;background:var(--accent);color:var(--accent-fg);border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25);font:500 14px Roboto,system-ui,sans-serif}
+.pwa-fab button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:10px 6px 10px 16px}
+.pwa-fab button.x{padding:10px 12px 10px 4px;opacity:.8}
+.pwa-ov{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px}
+.pwa-dlg{background:var(--card);color:var(--fg);border-radius:16px;width:min(440px,100%);padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.35);font:14px/1.5 Roboto,system-ui,sans-serif}
+.pwa-dlg h3{margin:0 0 8px;font-size:17px}.pwa-dlg ol{margin:8px 0 10px;padding-left:20px}.pwa-dlg li{margin:4px 0}
+.pwa-dlg .note{font-size:12.5px;color:var(--muted);background:var(--warn-soft);border-radius:10px;padding:8px 10px}
+.pwa-dlg .acts{display:flex;justify-content:flex-end;margin-top:12px}
+@media print{.pwa-fab,.pwa-ov{display:none!important}}
 </style>
 </head>
 <body>
@@ -3877,6 +3896,46 @@ ACT.resetDB = () => confirmDlg('Restaurar dados iniciais', 'Isso substitui tarif
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!ui.theme) render(); });
 render();
 
+</script>
+<script>
+/* PWA: registro do service worker e convite para instalar no celular */
+(function(){
+  if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
+    addEventListener('load',function(){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){
+      setInterval(function(){r.update().catch(function(){})},30*60*1000);}).catch(function(){});});
+  }
+  var KEY='clif:pwa-dispensado', ua=navigator.userAgent||'';
+  var standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  var ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  var mobile=ios||/Android|Mobi/i.test(ua);
+  var deferred=null, fab=null;
+  function dismissed(){try{return localStorage.getItem(KEY)==='1'}catch(e){return false}}
+  function hide(){if(fab){fab.remove();fab=null}}
+  function show(){
+    if(fab||standalone||dismissed()||!mobile)return;
+    fab=document.createElement('div');fab.className='pwa-fab';
+    fab.innerHTML='<button type="button" class="go">\u{1F4F2} Instalar app</button><button type="button" class="x" aria-label="Dispensar">\u2715</button>';
+    fab.querySelector('.go').onclick=install;
+    fab.querySelector('.x').onclick=function(){try{localStorage.setItem(KEY,'1')}catch(e){}hide()};
+    document.body.appendChild(fab);
+  }
+  function dlg(html){
+    var ov=document.createElement('div');ov.className='pwa-ov';
+    ov.innerHTML='<div class="pwa-dlg" role="dialog" aria-modal="true">'+html+'<div class="acts"><button type="button" class="btn">Entendi</button></div></div>';
+    ov.onclick=function(e){if(e.target===ov||e.target.closest('.acts button'))ov.remove()};
+    document.body.appendChild(ov);
+  }
+  var NOTE='<p class="note">Os dados (cadastros, tarifas alteradas e propostas) ficam salvos em cada aparelho. O app no celular começa com os dados de exemplo, sem o que foi lançado no computador.</p>';
+  function install(){
+    if(deferred){deferred.prompt();deferred.userChoice.then(function(){deferred=null;hide()});return;}
+    if(ios){dlg('<h3>Instalar no iPhone ou iPad</h3><ol><li>Abra este endereço no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li></ol>'+NOTE);return;}
+    dlg('<h3>Instalar no Android</h3><ol><li>Abra este endereço no <b>Chrome</b>.</li><li>Toque no menu <b>\u22EE</b> (três pontos).</li><li>Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li></ol>'+NOTE);
+  }
+  window.clifInstall=install;
+  addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;show()});
+  addEventListener('appinstalled',function(){deferred=null;hide()});
+  addEventListener('load',function(){setTimeout(show,ios?2500:6000)});
+})();
 </script>
 </body>
 </html>
