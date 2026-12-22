@@ -327,6 +327,9 @@ details.cols.acts .menu .btn{display:flex;width:100%;justify-content:flex-start;
 .mantext h4{font-size:15px;margin:18px 0 6px}.mantext p{margin:8px 0}.mantext ol,.mantext ul{margin:6px 0 10px;padding-left:22px}.mantext li{margin:3px 0}
 .mantext .mtbl{overflow-x:auto;margin:10px 0}.mantext table{border-collapse:collapse;width:100%;font-size:13.5px}
 .mantext th,.mantext td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}.mantext th{background:var(--accent-soft)}
+.mantext-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.manstart{max-width:900px;border:1px solid var(--accent);background:linear-gradient(0deg,var(--accent-soft),var(--accent-soft)),var(--card)}
+.mansteps{padding-left:22px;margin:8px 0;line-height:1.6}.mansteps li{margin:10px 0}.mansteps .btn{margin-left:6px;vertical-align:middle}
 @media (max-width:900px){.manwrap{grid-template-columns:minmax(0,1fr)}.mantoc{position:static}}
 </style>
 </head>
@@ -2813,7 +2816,16 @@ PAGES.manual = { title:'Manual', sub:'Passo a passo do simulador, cenários de e
     return `<div class="manwrap"><aside class="mantoc card"><div class="subh" style="margin-top:0">Neste manual</div>${MANUAL_TOC.map(([id, t]) => `<a data-act="manGo" data-id="${id}">${esc(t)}</a>`).join('')}
       <div class="subh">Modelos para baixar</div>${MANUAL_FILES.map(([href, t, d]) => `<a class="manfile" href="${href}" download title="${esc(d)}">${ic('upload')}<span>${esc(t)}<small>${esc(d)}</small></span></a>`).join('')}
       <div class="subh">Atalhos</div><div class="row">${[['simulador','Simulador'],['cenarios','Cenários'],['tabelas','4 · Tarifas'],['importacao','Importação Excel'],['config','Configurações']].map(([g, l]) => `<button class="btn sm" data-go="${g}">${l}</button>`).join('')}</div></aside>
-      <article class="card mantext">${MANUAL_HTML}</article></div>`;
+      <article class="mantext-col"><div class="card manstart"><h3 style="margin-top:0;border:0;padding:0">Comece aqui: sua primeira cotação em 4 passos</h3>
+        <p class="muted" style="margin-top:0">Não precisa configurar nada antes: as tarifas 2027 já estão carregadas.</p>
+        <ol class="mansteps">
+          <li><b>Veja um exemplo pronto.</b> Abra Cenários, clique em "Exemplo T2" e depois em "Abrir no simulador". <button class="btn sm" data-go="cenarios">Abrir Cenários</button></li>
+          <li><b>Troque os dados pelos do seu cliente.</b> No Simulador, escolha o cliente, o tipo de operação, quantos containers, os dias e o valor CIF. O total aparece na hora, à direita. <button class="btn sm" data-go="simulador">Abrir Simulador</button></li>
+          <li><b>Confira o aviso do resumo.</b> Verde, "Pronta para cotação", pode seguir. Outro aviso diz o que falta; se faltar tarifa, clique em "Cadastrar tarifa".</li>
+          <li><b>Gere a proposta.</b> Clique em "Gerar proposta (PDF)", informe a validade e o contato e confirme. O PDF é baixado e a proposta fica em Histórico e propostas. <button class="btn sm" data-go="historico">Abrir Histórico</button></li>
+        </ol>
+        <p class="muted small" style="margin-bottom:0">Abaixo está o manual completo, para consultar quando precisar.</p></div>
+      <div class="card mantext">${MANUAL_HTML}</div></article></div>`;
   } };
 ACT.manGo = el => { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior:'smooth', block:'start' }); };
 
