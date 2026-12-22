@@ -359,6 +359,48 @@ details.cols.acts .menu .btn{display:flex;width:100%;justify-content:flex-start;
 #asst-ov .asst-spot{position:fixed;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.55),0 0 0 3px var(--accent);pointer-events:none;transition:all .25s ease}
 #asst-ov .asst-tip{position:fixed;z-index:2;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 @media print{.asst-fab,.asst-panel,#asst-ov{display:none!important}}
+/* APARÊNCIA (app8.js) */
+.brand .lg{width:34px;height:34px;border-radius:8px;background:#fff;display:grid;place-items:center;overflow:hidden;flex:none;padding:2px}
+.brand .lg img{max-width:100%;max-height:100%;object-fit:contain}
+.brand .bt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15}
+.brand .bt b{flex:none;font-size:17px}
+.brand .bt small{color:var(--side-fg);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app.collapsed .brand .lg,.app.collapsed .brand .bt{display:none}
+.main{position:relative}
+.wm-layer{position:fixed;top:0;bottom:0;right:0;left:232px;pointer-events:none;z-index:15;overflow:hidden}
+.app.collapsed .wm-layer{left:64px}
+.wm-layer img,.lk-stage img{position:absolute;height:auto;user-select:none}
+.lk-styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lk-style{border:2px solid var(--line);border-radius:12px;background:var(--card);padding:8px;cursor:pointer;display:flex;flex-direction:column;gap:6px;align-items:stretch;font-weight:500;color:inherit}
+.lk-style.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.lk-style .sw{height:52px;border-radius:8px;position:relative;overflow:hidden;border:1px solid var(--line)}
+.lk-style .sw i{position:absolute;left:0;top:0;bottom:0;width:30%;background:var(--accent)}
+.lk-style .sw b{position:absolute;left:40%;right:8%;top:28%;bottom:28%;border-radius:6px}
+.sw-light{background:#F6F7F9}.sw-light b{background:#fff;border:1px solid #E5E7EB}
+.sw-dark{background:#111318}.sw-dark b{background:#1E222B;border:1px solid #353B48}
+.sw-auto{background:linear-gradient(135deg,#F6F7F9 50%,#111318 50%)}.sw-auto b{background:linear-gradient(135deg,#fff 50%,#1E222B 50%);border:1px solid #9CA3AF}
+.lk-pres{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.lk-pre{display:flex;align-items:center;gap:8px;border:1px solid var(--input-line);background:var(--input);border-radius:10px;padding:7px 10px;cursor:pointer;font-size:13px;color:inherit;text-align:left}
+.lk-pre.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);font-weight:600}
+.lk-pre .dot{width:18px;height:18px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.15)}
+.lk-colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:12px}
+.lk-color{display:flex;align-items:center;gap:10px;border:1px dashed var(--input-line);border-radius:10px;padding:8px 10px;cursor:pointer}
+.lk-color input{width:38px;height:30px;border:0;padding:0;background:none;cursor:pointer;flex:none}
+.lk-color span{display:flex;flex-direction:column;font-size:13px}.lk-color small{color:var(--muted);font-size:12px}
+.lk-bprev{border-radius:12px;padding:4px 0;max-width:300px;color:var(--side-fg)}
+.lk-bprev .brand{padding-right:16px}
+.lk-thumb{width:52px;height:52px;border:2px solid var(--line);border-radius:10px;background:#fff;padding:3px;cursor:pointer;display:grid;place-items:center}
+.lk-thumb.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.lk-thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.lk-wmctl{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:end;margin-top:12px}
+.lk-wmctl input[type=range]{accent-color:var(--accent);width:100%}
+.lk-stage{position:relative;margin:8px auto 0;aspect-ratio:16/9;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden;outline:none}
+.lk-stage:focus-visible{box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent)}
+.lk-stage img{cursor:grab;touch-action:none}.lk-stage img.sel{outline:2px dashed var(--accent);outline-offset:2px;cursor:move}
+.lk-fake{position:absolute;inset:6% 4%;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:22%;gap:4%;pointer-events:none}
+.lk-fake i{background:var(--card);border:1px solid var(--line);border-radius:10px}.lk-fake i.w{grid-column:span 3;grid-row:span 2}
+.lk-empty{position:absolute;inset:0;display:grid;place-items:center}
+@media (max-width:760px){.lk-wmctl{grid-template-columns:1fr}.wm-layer{left:64px}}
 </style>
 </head>
 <body>
@@ -1331,12 +1373,12 @@ function render() {
   const root = document.getElementById('root');
   root.innerHTML = `<div class="app ${ui.collapsed ? 'collapsed' : ''}">
     <aside class="side" aria-label="Menu principal">
-      <div class="brand"><span class="av">${ic('truck')}</span><b>Simulador CLIF</b><button class="iconbtn" data-act="toggleNav" title="${ui.collapsed ? 'Expandir menu' : 'Recolher menu'}" aria-label="${ui.collapsed ? 'Expandir menu' : 'Recolher menu'}">${ic('menu')}</button></div>
+      ${brandHTML()}
       <hr>
       <nav class="nav">${NAV.map(([sec, items]) => `<div class="navgrp${navFolded(sec) ? ' folded' : ''}">${sec ? `<button type="button" class="sec" data-act="navSec" data-sec="${esc(sec)}" aria-expanded="${!navFolded(sec)}" title="${navFolded(sec) ? 'Expandir' : 'Recolher'} ${esc(sec)}"><span>${sec}</span>${ic('chev', 'i chv')}</button>` : ''}<div class="navitems">${items.map(([id, icn, label]) => `<a data-go="${id}" class="${ui.page === id ? 'on' : ''}" title="${esc(label)}" ${ui.page === id ? 'aria-current="page"' : ''}>${ic(icn)}<span>${esc(label)}</span></a>`).join('')}</div></div>`).join('')}</nav>
       <hr><div class="foot"><div class="who" title="${esc(userName())}">${ic('user')}<span>${esc(ROLES[db.settings.role])}</span></div></div>
     </aside>
-    <main class="main">
+    <main class="main">${wmHTML()}
       <div class="top"><h1>${esc(P.title)} <span class="sub">${esc(P.sub || '')}</span></h1>
         <div class="tb"><select class="role" data-act-change="role" aria-label="Perfil de acesso (simulado)" title="Perfil de acesso (simulado no protótipo)">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${db.settings.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="iconbtn" data-act="theme" title="Alternar tema" aria-label="Alternar tema">${ic(isDark() ? 'sun' : 'moon')}</button></div></div>
@@ -2951,6 +2993,15 @@ const ASST_TOPICS = [
       ['propcfg','act:propPreview','Use Ver PDF de exemplo para conferir como fica.'],
       ['propcfg','h2:Logos dos clientes','Aqui você envia o logo de cada cliente, que aparece no PDF dele.'],
     ], man:'man-s4' },
+  { id:'aparencia', t:'Mudar as cores, o tema escuro, o logo do menu ou a imagem de fundo',
+    k:'aparencia cor cores tema escuro claro noturno automatico visual identidade fundo imagem marca dagua personalizar layout estilo verde azul roxo laranja grafite ciano titulo subtitulo menu',
+    a:'Em Sistema › Aparência você escolhe o estilo (claro, escuro ou automático), um tema de cores pronto ou suas próprias cores, o logo e o título do menu e imagens de fundo clarinhas. Vale só no seu navegador e não muda o PDF.',
+    steps:[
+      ['aparencia','nav:aparencia','Abra Sistema › Aparência.'],
+      ['aparencia','h2:Estilo e cores','Escolha Claro, Escuro ou Automático e clique num tema de cores. Para cores próprias, use Cor principal e Cor de realce.'],
+      ['aparencia','h2:Identidade visual','Envie o logo (ou use o da proposta) e escreva o título e o subtítulo que aparecem no menu.'],
+      ['aparencia','h2:Imagens de fundo','Adicione uma imagem, arraste na prévia até o lugar certo e ajuste tamanho e intensidade.'],
+    ] },
   { id:'salvar', t:'Salvar uma simulação para usar depois',
     k:'salvar guardar gravar depois reabrir abrir cenario rascunho historico copiar resumo email',
     a:'Há dois jeitos de guardar: “Salvar no histórico” grava um registro fixo, com os preços daquele dia; “Salvar como cenário” guarda um rascunho que você pode abrir e mudar depois. “Copiar resumo” copia o texto para colar num e-mail.',
@@ -3257,6 +3308,211 @@ window.addEventListener('scroll', asstPlace, true);
 document.addEventListener('keydown', e => { if (!ASST.demo) return; if (e.key === 'Escape') asstNav('end'); else if (e.key === 'ArrowRight') asstNav('next'); else if (e.key === 'ArrowLeft') asstNav('prev'); });
 // o botão flutuante é recriado depois de cada render da casca
 { const _render = render; render = function () { _render.apply(this, arguments); asstRender(); }; }
+
+// ---------- Aparência e identidade visual (Sistema › Aparência) ----------
+// Pedido do Ivo (22/12/2026): mesma ideia da tela de aparência da Agenda de Contatos: estilo claro/escuro/automático,
+// temas de cor prontos, cores personalizadas, logo e título no menu e imagens de fundo (marca d'água).
+// É uma preferência de cada pessoa: fica em ui.look (localStorage deste navegador), não no banco compartilhado,
+// e não exige perfil Administrador. Cada computador/navegador tem a sua aparência.
+const LOOK_PRESETS = [
+  { id:'clif', name:'Padrão CLIF', main:'#2457D6', hi:'#0F766E' },
+  { id:'verde', name:'Verde', main:'#15803D', hi:'#84CC16' },
+  { id:'ciano', name:'Ciano neon', main:'#0891B2', hi:'#A3E635' },
+  { id:'azul', name:'Azul', main:'#1D4ED8', hi:'#38BDF8' },
+  { id:'roxo', name:'Roxo', main:'#7C3AED', hi:'#EC4899' },
+  { id:'laranja', name:'Laranja', main:'#EA580C', hi:'#FACC15' },
+  { id:'grafite', name:'Grafite', main:'#374151', hi:'#22D3EE' },
+];
+const LOOK_MAX_WM = 4;
+function look() {
+  const L = ui.look = ui.look || {};
+  if (!L.preset) L.preset = 'clif';
+  if (!/^#[0-9a-f]{6}$/i.test(L.main || '')) L.main = LOOK_PRESETS[0].main;
+  if (!/^#[0-9a-f]{6}$/i.test(L.hi || '')) L.hi = LOOK_PRESETS[0].hi;
+  if (L.title == null) L.title = 'Simulador CLIF';
+  if (L.subtitle == null) L.subtitle = '';
+  if (L.showLogo == null) L.showLogo = true;
+  L.wms = Array.isArray(L.wms) ? L.wms : [];
+  return L;
+}
+// grava ui com aviso quando o navegador não tem espaço (imagens grandes)
+function saveLook(msg) {
+  try { localStorage.setItem(LS.ui, JSON.stringify(ui)); if (msg) toast(msg); return true; }
+  catch (e) { toast('Sem espaço no navegador para essa imagem. Use uma imagem menor ou remova outra.'); return false; }
+}
+// hex → [r,g,b]; mistura duas cores (t = peso de b)
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, t) => '#' + hexRgb(a).map((v, i) => Math.round(v + (hexRgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+const rgba = (h, a) => 'rgba(' + hexRgb(h).join(',') + ',' + a + ')';
+const lum = h => { const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
+const onColor = h => lum(h) > .42 ? '#0B1020' : '#FFFFFF';
+// variáveis de cor geradas a partir da cor principal e da cor de realce
+function lookVars(main, hi, dark) {
+  if (!dark) {
+    const acc = lum(main) > .45 ? mixHex(main, '#000000', .35) : main;
+    return { '--accent':acc, '--accent-fg':onColor(acc), '--accent-soft':rgba(acc, .10), '--bg':mixHex('#F6F7F9', main, .035),
+      '--side':mixHex(main, '#1B1F24', .72), '--side-line':mixHex(main, '#1B1F24', .55), '--g-neon':acc, '--g-neon2':hi,
+      '--g-hover':rgba(acc, .07), '--g-glow':rgba(acc, .10), '--g-head1':mixHex(main, '#0B1120', .82), '--g-head2':mixHex(main, '#1E293B', .70),
+      '--hero1':acc, '--hero2':mixHex(acc, '#000000', .28), '--wm-hi':hi };
+  }
+  const acc = lum(main) < .25 ? mixHex(main, '#FFFFFF', .45) : main;
+  return { '--accent':acc, '--accent-fg':onColor(acc), '--accent-soft':rgba(acc, .15), '--bg':mixHex('#111318', main, .04),
+    '--side':mixHex(main, '#15181C', .84), '--side-line':mixHex(main, '#2A2F36', .75), '--g-neon':acc, '--g-neon2':hi,
+    '--g-hover':rgba(acc, .08), '--g-glow':rgba(acc, .10), '--g-head1':mixHex(main, '#070B16', .88), '--g-head2':mixHex(main, '#111A30', .78),
+    '--hero1':mixHex(main, '#000000', .25), '--hero2':mixHex(main, '#000000', .45), '--wm-hi':hi };
+}
+function lookCSS() {
+  const L = look(); if (L.preset === 'clif') return ''; // padrão: CSS original do template
+  const decl = o => Object.entries(o).map(([k, v]) => k + ':' + v).join(';');
+  const lt = decl(lookVars(L.main, L.hi, false)), dk = decl(lookVars(L.main, L.hi, true));
+  return `:root,:root .simpage{${lt}}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]),:root:not([data-theme="light"]) .simpage{${dk}}}
+:root[data-theme="dark"],:root[data-theme="dark"] .simpage{${dk}}
+.brand .av{background:var(--g-neon2)}`;
+}
+function applyLook() {
+  let st = document.getElementById('look-css');
+  if (!st) { st = document.createElement('style'); st.id = 'look-css'; document.head.appendChild(st); }
+  const css = lookCSS(); if (st.textContent !== css) st.textContent = css;
+}
+// substitui a função do app1 (chamada no início de render)
+applyTheme = function () {
+  if (ui.theme) document.documentElement.setAttribute('data-theme', ui.theme); else document.documentElement.removeAttribute('data-theme');
+  applyLook();
+};
+// topo do menu lateral: logo + título + subtítulo (usado por render no app1)
+function brandHTML() {
+  const L = look(), logo = L.showLogo && L.logo && L.logo.data;
+  const tip = ui.collapsed ? 'Expandir menu' : 'Recolher menu';
+  return `<div class="brand${L.subtitle ? ' two' : ''}">${logo ? `<span class="lg"><img src="${L.logo.data}" alt=""></span>` : `<span class="av">${ic('truck')}</span>`}<span class="bt"><b>${esc(L.title || 'Simulador CLIF')}</b>${L.subtitle ? `<small>${esc(L.subtitle)}</small>` : ''}</span><button class="iconbtn" data-act="toggleNav" title="${tip}" aria-label="${tip}">${ic('menu')}</button></div>`;
+}
+// camada de marca d'água sobre a área principal (não recebe cliques)
+const wmImg = (w, i) => `<img src="${w.data}" alt="" data-wm="${i}" style="left:${w.x}%;top:${w.y}%;width:${w.size}%;opacity:${(w.op / 100).toFixed(2)}">`;
+function wmHTML() { const L = look(); return L.wms.length ? `<div class="wm-layer" aria-hidden="true">${L.wms.map(wmImg).join('')}</div>` : ''; }
+
+// redução da imagem enviada (canvas) → dataURL
+function readImage(file, maxPx, cb) {
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) return toast('Imagem acima de 8 MB.');
+  const rd = new FileReader();
+  rd.onload = () => { const img = new Image(); img.onload = () => {
+    const W = img.naturalWidth || maxPx, H = img.naturalHeight || maxPx, sc = Math.min(1, maxPx / Math.max(W, H));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * sc)); c.height = Math.max(1, Math.round(H * sc));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const jpg = file.type === 'image/jpeg';
+    cb({ data: c.toDataURL(jpg ? 'image/jpeg' : 'image/png', .86), w: c.width, h: c.height, name: file.name.slice(0, 80) });
+  }; img.onerror = () => toast('Não foi possível ler a imagem.'); img.src = rd.result; };
+  rd.readAsDataURL(file);
+}
+
+PAGES.aparencia = { title:'Aparência', sub:'Estilo, cores, logo e imagens de fundo deste navegador',
+  render() {
+    const L = look(), mode = ui.theme || 'auto', W = L.wms[L.wmSel || 0];
+    const issLogo = (() => { try { const B = propCfg(); return B.logos[B.issuer]; } catch (e) { return null; } })();
+    const styleCard = (id, name, desc) => `<button type="button" class="lk-style${mode === id ? ' on' : ''}" data-act="lookMode" data-v="${id}" aria-pressed="${mode === id}"><span class="sw sw-${id}"><i></i><b></b></span><span>${name}</span></button>`;
+    const pre = LOOK_PRESETS.map(p => `<button type="button" class="lk-pre${L.preset === p.id ? ' on' : ''}" data-act="lookPreset" data-v="${p.id}" aria-pressed="${L.preset === p.id}"><span class="dot" style="background:linear-gradient(135deg,${p.main} 50%,${p.hi} 50%)"></span>${esc(p.name)}</button>`).join('')
+      + `<button type="button" class="lk-pre${L.preset === 'custom' ? ' on' : ''}" data-act="lookPreset" data-v="custom" aria-pressed="${L.preset === 'custom'}"><span class="dot" style="background:linear-gradient(135deg,${L.main} 50%,${L.hi} 50%)"></span>Personalizado</button>`;
+    const brandPrev = bg => `<div class="lk-bprev" style="background:${bg}"><div class="side-mini">${brandHTML().replace(/<button[\s\S]*<\/button>/, '')}</div></div>`;
+    return `<p class="muted" style="margin-top:0">A aparência é sua: vale só neste navegador e não muda nada para os outros usuários nem nas propostas em PDF. A tela muda na hora.</p>
+    <div class="cols c2 nomt">
+      <div class="card"><h2>${ic('sun')} Estilo e cores</h2>
+        <div class="lbl" style="margin-bottom:6px">ESTILO</div>
+        <div class="lk-styles">${styleCard('light', 'Claro')}${styleCard('dark', 'Escuro')}${styleCard('auto', 'Automático')}</div>
+        <p class="muted small">${mode === 'auto' ? 'Automático segue o modo do computador ou do celular.' : mode === 'dark' ? 'Fundo escuro, bom para pouca luz.' : 'Fundo claro, menu lateral escuro.'}</p>
+        <div class="lbl" style="margin:14px 0 6px">TEMAS DE CORES</div>
+        <div class="lk-pres">${pre}</div>
+        <div class="lk-colors">
+          <label class="lk-color"><input type="color" value="${L.main}" data-act-input="lookColor" data-k="main" aria-label="Cor principal"><span><b>Cor principal</b><small>menu, botões e destaques</small></span></label>
+          <label class="lk-color"><input type="color" value="${L.hi}" data-act-input="lookColor" data-k="hi" aria-label="Cor de realce"><span><b>Cor de realce</b><small>grades, gráficos e indicadores</small></span></label>
+        </div>
+        <p class="muted small" style="margin-bottom:0">Ao mudar uma das cores, o tema passa para Personalizado. ${L.preset !== 'clif' ? `<button class="btn sm" data-act="lookReset" style="margin-left:6px">Voltar ao padrão CLIF</button>` : ''}</p>
+      </div>
+      <div class="card"><h2>${ic('user')} Identidade visual</h2>
+        <div class="lbl" style="margin-bottom:6px">PRÉVIA DO MENU</div>
+        <div class="lk-bprevs">${brandPrev('var(--side)')}</div>
+        <div class="row" style="align-items:center;gap:14px;margin:12px 0">
+          <div class="logobox big">${L.logo ? `<img src="${L.logo.data}" alt="Logo">` : '<span class="muted small">sem logo</span>'}</div>
+          <div><b>Logo</b><div class="muted small">Aparece ao lado do título, no menu. PNG ou SVG com fundo transparente fica melhor.</div>
+            <div class="actions" style="margin-top:6px"><label class="btn sm">${ic('upload')} ${L.logo ? 'Trocar imagem' : 'Enviar imagem'}<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-act-change="lookLogo" hidden></label>
+            ${issLogo && issLogo.data ? `<button class="btn sm" data-act="lookIssLogo" title="Usa o logo cadastrado em Proposta e logos">Usar logo da proposta</button>` : ''}
+            ${L.logo ? `<button class="btn sm dan" data-act="lookLogoDel">Remover</button>` : ''}</div></div></div>
+        <label class="chk"><input type="checkbox" data-act-change="lookFlag" data-k="showLogo" ${L.showLogo ? 'checked' : ''}> Mostrar o logo ao lado do título</label>
+        <div class="fg" style="margin-top:12px">
+          <div class="f"><label>Título</label><input type="text" value="${esc(L.title)}" maxlength="40" data-act-input="lookText" data-k="title"></div>
+          <div class="f"><label>Subtítulo</label><input type="text" value="${esc(L.subtitle)}" maxlength="40" placeholder="ex.: Comercial" data-act-input="lookText" data-k="subtitle"></div>
+        </div>
+        <p class="muted small" style="margin-bottom:0">O logo e os dados que saem no PDF continuam em <a data-go="propcfg" href="#">Sistema › Proposta e logos</a>.</p>
+      </div>
+    </div>
+    <div class="card"><h2>${ic('layers')} Imagens de fundo (marca d'água)</h2>
+      <p class="muted small" style="margin-top:0">Adicione até ${LOOK_MAX_WM} imagens (ex.: logo da empresa, mapa, foto do porto) e arraste cada uma para onde quiser na prévia. Elas aparecem bem clarinhas em todas as telas, sem atrapalhar os cliques.</p>
+      <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
+        ${L.wms.map((w, i) => `<button type="button" class="lk-thumb${i === (L.wmSel || 0) ? ' on' : ''}" data-act="lookWmSel" data-i="${i}" title="Selecionar imagem ${i + 1}"><img src="${w.data}" alt="Imagem ${i + 1}"></button>`).join('')}
+        ${L.wms.length < LOOK_MAX_WM ? `<label class="btn sm">${ic('add')} Adicionar imagem<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-act-change="lookWmAdd" hidden></label>` : ''}
+      </div>
+      ${W ? `<div class="lk-wmctl">
+        <div class="f"><label>Tamanho: <b id="lk-sz">${W.size}%</b> da largura</label><input type="range" min="5" max="100" value="${W.size}" data-act-input="lookWm" data-k="size"></div>
+        <div class="f"><label>Intensidade: <b id="lk-op">${W.op}%</b></label><input type="range" min="2" max="60" value="${W.op}" data-act-input="lookWm" data-k="op"></div>
+        <div class="f"><label>&nbsp;</label><button class="btn sm dan" data-act="lookWmDel">Remover imagem</button></div></div>
+      <p class="muted small">Arraste a imagem selecionada na prévia (ou use as setas do teclado; com Shift anda mais rápido).</p>` : ''}
+      <div class="lk-stage" id="lk-stage" tabindex="${W ? 0 : -1}" aria-label="Prévia da tela: arraste a imagem selecionada">
+        <div class="lk-fake"><i></i><i></i><i></i><i class="w"></i></div>
+        ${L.wms.map((w, i) => wmImg(w, i).replace('<img ', `<img class="${i === (L.wmSel || 0) ? 'sel' : ''}" draggable="false" `)).join('')}
+        ${L.wms.length ? '' : '<span class="muted small lk-empty">Nenhuma imagem de fundo.</span>'}
+      </div>
+    </div>`;
+  },
+  after(el) {
+    const stage = el.querySelector('#lk-stage'); if (!stage) return;
+    // a prévia tem a mesma proporção da área da tela onde as imagens aparecem, para a posição bater
+    const side = document.querySelector('.side'), lw = Math.max(320, window.innerWidth - (side ? side.offsetWidth : 0)), lh = Math.max(240, window.innerHeight);
+    stage.style.aspectRatio = lw + ' / ' + lh; stage.style.maxWidth = Math.round(460 * lw / lh) + 'px';
+    const L = look();
+    const move = (i, x, y) => { const w = L.wms[i]; if (!w) return; w.x = Math.max(-20, Math.min(100, Math.round(x * 10) / 10)); w.y = Math.max(-20, Math.min(100, Math.round(y * 10) / 10));
+      stage.querySelectorAll(`[data-wm="${i}"]`).forEach(im => { im.style.left = w.x + '%'; im.style.top = w.y + '%'; });
+      document.querySelectorAll(`.wm-layer [data-wm="${i}"]`).forEach(im => { im.style.left = w.x + '%'; im.style.top = w.y + '%'; }); };
+    stage.addEventListener('pointerdown', e => {
+      const im = e.target.closest('img[data-wm]'); if (!im) return;
+      const i = +im.dataset.wm; if (i !== (L.wmSel || 0)) { L.wmSel = i; saveLook(); rerenderPage(); return; }
+      e.preventDefault(); const r = stage.getBoundingClientRect(), w = L.wms[i], ox = e.clientX, oy = e.clientY, sx = w.x, sy = w.y;
+      im.setPointerCapture(e.pointerId);
+      const mv = ev => move(i, sx + (ev.clientX - ox) / r.width * 100, sy + (ev.clientY - oy) / r.height * 100);
+      const up = () => { im.removeEventListener('pointermove', mv); im.removeEventListener('pointerup', up); im.removeEventListener('pointercancel', up); saveLook(); };
+      im.addEventListener('pointermove', mv); im.addEventListener('pointerup', up); im.addEventListener('pointercancel', up);
+    });
+    stage.addEventListener('keydown', e => {
+      const d = { ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1] }[e.key]; const i = L.wmSel || 0, w = L.wms[i]; if (!d || !w) return;
+      e.preventDefault(); const s = e.shiftKey ? 5 : 1; move(i, w.x + d[0] * s, w.y + d[1] * s); saveLook();
+    });
+  },
+};
+NAV.find(([s]) => s === 'Sistema')[1].unshift(['aparencia', 'sun', 'Aparência']);
+
+const lookRender = () => { saveLook(); render(); };
+ACT.lookMode = el => { ui.theme = el.dataset.v === 'auto' ? null : el.dataset.v; lookRender(); };
+ACT.lookPreset = el => { const L = look(), p = LOOK_PRESETS.find(x => x.id === el.dataset.v); L.preset = el.dataset.v; if (p) { L.main = p.main; L.hi = p.hi; } lookRender(); };
+ACT.lookReset = () => { const L = look(); L.preset = 'clif'; L.main = LOOK_PRESETS[0].main; L.hi = LOOK_PRESETS[0].hi; lookRender(); toast('Cores do padrão CLIF.'); };
+ACT_CHANGE.lookColor = el => { const L = look(); L[el.dataset.k] = el.value; L.preset = 'custom'; applyLook(); saveLook();
+  // atualiza só o que depende do tema, sem redesenhar a tela (o seletor de cor continua aberto)
+  document.querySelectorAll('.lk-pre').forEach(b => { const on = b.dataset.v === 'custom'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const d = document.querySelector('.lk-pre[data-v="custom"] .dot'); if (d) d.style.background = `linear-gradient(135deg,${L.main} 50%,${L.hi} 50%)`; };
+ACT_CHANGE.lookText = el => { look()[el.dataset.k] = el.value.slice(0, 40); saveLook();
+  const html = brandHTML(); document.querySelectorAll('.side > .brand').forEach(b => { b.outerHTML = html; });
+  document.querySelectorAll('.lk-bprev .side-mini').forEach(b => { b.innerHTML = html.replace(/<button[\s\S]*<\/button>/, ''); }); };
+ACT_CHANGE.lookFlag = el => { look()[el.dataset.k] = el.checked; lookRender(); };
+ACT_CHANGE.lookLogo = el => readImage(el.files && el.files[0], 240, img => { const L = look(), old = L.logo; L.logo = img; L.showLogo = true; if (!saveLook('Logo salvo.')) L.logo = old; render(); });
+ACT.lookIssLogo = () => { const B = propCfg(), I = B.logos[B.issuer]; if (!I) return; const L = look(); L.logo = { data: I.data, w: I.w, h: I.h, name: I.name || 'logo da proposta' }; L.showLogo = true; saveLook('Logo da proposta aplicado ao menu.'); render(); };
+ACT.lookLogoDel = () => { delete look().logo; lookRender(); };
+ACT_CHANGE.lookWmAdd = el => readImage(el.files && el.files[0], 900, img => { const L = look();
+  if (L.wms.length >= LOOK_MAX_WM) return toast('Máximo de ' + LOOK_MAX_WM + ' imagens.');
+  L.wms.push({ data: img.data, name: img.name, x: 60, y: 30, size: 30, op: 10 }); L.wmSel = L.wms.length - 1;
+  if (!saveLook('Imagem adicionada. Arraste na prévia para posicionar.')) { L.wms.pop(); L.wmSel = 0; } render(); });
+ACT.lookWmSel = el => { look().wmSel = +el.dataset.i; saveLook(); rerenderPage(); };
+ACT.lookWmDel = () => { const L = look(); L.wms.splice(L.wmSel || 0, 1); L.wmSel = 0; lookRender(); };
+ACT_CHANGE.lookWm = el => { const L = look(), i = L.wmSel || 0, w = L.wms[i]; if (!w) return; const k = el.dataset.k; w[k] = +el.value;
+  const lab = document.getElementById(k === 'size' ? 'lk-sz' : 'lk-op'); if (lab) lab.textContent = w[k] + '%';
+  document.querySelectorAll(`[data-wm="${i}"]`).forEach(im => { if (k === 'size') im.style.width = w.size + '%'; else im.style.opacity = (w.op / 100).toFixed(2); });
+  clearTimeout(ACT_CHANGE.lookWm.t); ACT_CHANGE.lookWm.t = setTimeout(() => saveLook(), 250); };
 
 // ---------- Catálogo de serviços ----------
 // KPIs da tela 1: um card por categoria (mais o total); clicar filtra o grid pela categoria, clicar de novo ou no total limpa
