@@ -331,6 +331,33 @@ details.cols.acts .menu .btn{display:flex;width:100%;justify-content:flex-start;
 .manstart{max-width:900px;border:1px solid var(--accent);background:linear-gradient(0deg,var(--accent-soft),var(--accent-soft)),var(--card)}
 .mansteps{padding-left:22px;margin:8px 0;line-height:1.6}.mansteps li{margin:10px 0}.mansteps .btn{margin-left:6px;vertical-align:middle}
 @media (max-width:900px){.manwrap{grid-template-columns:minmax(0,1fr)}.mantoc{position:static}}
+/* ASSISTENTE */
+.asst-fab{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:10px 16px 10px 10px;background:var(--accent);color:var(--accent-fg);cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);font:inherit}
+.asst-fab span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.22);font-weight:700;font-size:16px}
+.asst-fab[hidden],.asst-panel[hidden]{display:none}
+.asst-panel{position:fixed;right:20px;bottom:20px;z-index:61;width:min(420px,calc(100vw - 24px));height:min(620px,calc(100vh - 40px));display:flex;flex-direction:column;padding:0;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.asst-hd{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.asst-hd>div{flex:1}
+.asst-av{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+.asst-av svg{width:20px;height:20px;fill:currentColor}
+.asst-log{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.asst-msg{max-width:92%;border-radius:14px;padding:10px 12px;line-height:1.45}
+.asst-msg p{margin:0 0 8px}.asst-msg p:last-child{margin-bottom:0}
+.asst-msg.me{align-self:flex-end;background:var(--accent);color:var(--accent-fg)}
+.asst-msg.bot{align-self:flex-start;background:var(--accent-soft)}
+.asst-steps{margin:6px 0 10px;padding-left:20px}.asst-steps li{margin:3px 0}
+.asst-chips,.asst-acts{display:flex;flex-wrap:wrap;gap:6px}
+.asst-chip{border:1px solid var(--input-line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 10px;cursor:pointer;font:inherit;font-size:13px;text-align:left}
+.asst-chip:hover{border-color:var(--accent)}
+.asst-quote{margin:6px 0 8px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--card);border-radius:8px;font-size:13px}
+.asst-in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.asst-in input{flex:1}
+#asst-ov{position:fixed;inset:0;z-index:70}
+#asst-ov .asst-block{position:absolute;inset:0}
+#asst-ov.nospot .asst-block{background:rgba(0,0,0,.55)}
+#asst-ov .asst-spot{position:fixed;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.55),0 0 0 3px var(--accent);pointer-events:none;transition:all .25s ease}
+#asst-ov .asst-tip{position:fixed;z-index:2;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+@media print{.asst-fab,.asst-panel,#asst-ov{display:none!important}}
 </style>
 </head>
 <body>
@@ -2828,6 +2855,367 @@ PAGES.manual = { title:'Manual', sub:'Passo a passo do simulador, cenários de e
       <div class="card mantext">${MANUAL_HTML}</div></article></div>`;
   } };
 ACT.manGo = el => { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior:'smooth', block:'start' }); };
+
+// ---------- Assistente "Como faço?" ----------
+// Botão flutuante em todas as telas. A pessoa escreve a dúvida com as próprias palavras; o assistente
+// procura o tópico (base abaixo, escrita a partir do Manual) ou o termo do glossário, responde em
+// linguagem simples e pode demonstrar na tela: navega até a tela certa e destaca cada campo/botão,
+// passo a passo. A demonstração só navega e destaca: não clica, não digita e não grava nada.
+// Sem resposta na base, procura o trecho mais parecido do manual (MANUAL_HTML, app6.js).
+
+// alvo do passo: 'h2:Título' (cartão), 'lbl:Rótulo' (campo), 'act:nome' (botão data-act), 'btn:Texto', 'nav:página' (menu)
+const ASST_TOPICS = [
+  { id:'proposta', t:'Fazer uma proposta (cotação) para um cliente',
+    k:'proposta cotacao cotar orcamento orcar preco quanto custa valor calcular simular simulacao fazer nova montar cliente pedido',
+    a:'Toda proposta é montada na tela Simulador. Você escolhe o cliente e o tipo de operação, informa quantos containers, quantos dias a carga fica e o valor da mercadoria (CIF). O sistema escolhe os serviços e calcula o total sozinho, à direita.',
+    steps:[
+      ['simulador','nav:simulador','Tudo começa no menu Simulação › Simulador / Proposta.'],
+      ['simulador','act:simReset','Clique em Nova simulação para começar do zero (limpa a simulação anterior, não apaga nada salvo).'],
+      ['simulador','lbl:Cliente','Escolha o cliente. Se ele tiver preço combinado (tarifa própria), aparece um aviso azul.'],
+      ['simulador','lbl:Operação (agrupamento)','Escolha o tipo de operação. Ex.: DESOVA MECANIZADA quando a carga sai do container com empilhadeira; SEM DESOVA quando o container fica fechado.'],
+      ['simulador','lbl:Tipo de container','Tipo de container: Dry é o comum; Reefer é refrigerado; Flat rack / open top é o aberto.'],
+      ['simulador','lbl:Containers','Quantos containers a operação tem.'],
+      ['simulador','lbl:Regime','Regime: DTC quando a carga é liberada aqui; DTA quando ela segue em trânsito para outra alfândega. Muda os serviços cobrados.'],
+      ['simulador','lbl:Dias manual','Quantos dias a carga fica armazenada. Também dá para informar data de entrada e de saída.'],
+      ['simulador','lbl:Valor CIF','Valor da mercadoria (CIF). A armazenagem é cobrada em % desse valor.'],
+      ['simulador','lbl:Carga IMO','Marque se a carga for perigosa (IMO), se precisar de peação (amarração), se for veículo sobre rodas ou se tiver excesso de tamanho.'],
+      ['simulador','h2:Serviços da proposta','Aqui aparecem os serviços que entram no preço. Os obrigatórios não podem ser tirados; os outros você marca ou desmarca.'],
+      ['simulador','h2:Resumo da proposta','Confira o total e o status. Só envie ao cliente quando estiver “Pronta para cotação”.'],
+      ['simulador','act:propNew','Para enviar ao cliente, clique em Gerar proposta (PDF).'],
+    ], man:'man-s4' },
+  { id:'pdf', t:'Gerar o PDF da proposta e enviar ao cliente',
+    k:'pdf gerar imprimir baixar documento enviar mandar cliente email arquivo proposta assinatura validade',
+    a:'Depois de montar a simulação, o botão Gerar proposta (PDF) cria o documento com código PROP-AAAA-NNNN, logos, serviços, totais e campo de assinatura. A proposta fica guardada no Histórico para você acompanhar se o cliente aceitou.',
+    steps:[
+      ['simulador','h2:Resumo da proposta','Confira no Resumo se o status está “Pronta para cotação”.'],
+      ['simulador','act:propNew','Clique em Gerar proposta (PDF). Na janela, informe a validade, a referência, o contato e as observações e confirme: o PDF é baixado.'],
+      ['historico','nav:historico','A proposta fica salva em Histórico e propostas.'],
+      ['historico','act:histKpi','Os cartões do topo mostram quantas foram emitidas, estão em aberto, foram aceitas ou recusadas. Clique numa proposta da lista para registrar envio, aceite ou recusa.'],
+    ], man:'man-s4' },
+  { id:'acompanhar', t:'Acompanhar propostas: enviada, aceita, recusada',
+    k:'acompanhar marcar marco onde cliente respondeu aceita aceite aceitou recusada recusou vencida status andamento historico enviada revisar revisao cancelar fechou ganhou perdeu conversao',
+    a:'Em Histórico e propostas ficam todas as propostas geradas. Clique numa delas para marcar como enviada, aceita ou recusada, criar uma revisão ou baixar o PDF de novo. Depois do prazo de validade, uma proposta sem resposta aparece como vencida.',
+    steps:[
+      ['historico','nav:historico','Abra Simulação › Histórico e propostas.'],
+      ['historico','act:histKpi','Os cartões filtram a lista: emitidas, em aberto, aceitas (com a taxa de conversão) e recusadas/vencidas.'],
+      ['historico','sel:#page table','Clique numa linha para abrir o detalhe e usar Marcar como enviada, Aceita, Recusada, Revisar ou Baixar PDF.'],
+    ], man:'man-s4' },
+  { id:'logos', t:'Colocar o logo e os dados da empresa na proposta',
+    k:'logo logomarca marca empresa cnpj endereco rodape cabecalho condicoes gerais emitente proponente validade padrao prefixo modelo pdf',
+    a:'Os dados que saem no PDF (empresa, CNPJ, endereço, logos, validade padrão, condições gerais e rodapé) ficam em Sistema › Proposta e logos. Basta preencher uma vez.',
+    steps:[
+      ['propcfg','nav:propcfg','Abra Sistema › Proposta e logos.'],
+      ['propcfg','h2:Empresa proponente','Escolha a empresa que emite a proposta, envie o logo e preencha CNPJ, endereço e site.'],
+      ['propcfg','h2:Documento','Defina o prefixo do código, a validade padrão, as condições gerais e o rodapé.'],
+      ['propcfg','act:propPreview','Use Ver PDF de exemplo para conferir como fica.'],
+      ['propcfg','h2:Logos dos clientes','Aqui você envia o logo de cada cliente, que aparece no PDF dele.'],
+    ], man:'man-s4' },
+  { id:'salvar', t:'Salvar uma simulação para usar depois',
+    k:'salvar guardar gravar depois reabrir abrir cenario rascunho historico copiar resumo email',
+    a:'Há dois jeitos de guardar: “Salvar no histórico” grava um registro fixo, com os preços daquele dia; “Salvar como cenário” guarda um rascunho que você pode abrir e mudar depois. “Copiar resumo” copia o texto para colar num e-mail.',
+    steps:[
+      ['simulador','act:simSaveHist','Salvar no histórico: registro fixo, que reabre exatamente como foi.'],
+      ['simulador','act:simSaveScen','Salvar como cenário: rascunho que pode ser alterado depois.'],
+      ['simulador','act:simCopy','Copiar resumo: copia o texto da proposta para colar em e-mail ou WhatsApp.'],
+      ['cenarios','nav:cenarios','Os cenários salvos ficam em Simulação › Cenários. Clique num deles e em Abrir no simulador.'],
+    ], man:'man-s4' },
+  { id:'exemplos', t:'Ver um exemplo pronto / aprender com exemplos',
+    k:'exemplo exemplos pronto treinar treinamento aprender testar teste modelo cenario demonstracao',
+    a:'O simulador já vem com 17 exemplos prontos (Exemplo T1 a Exemplo AER) na tela Cenários. Abra um deles no simulador para ver como a proposta é montada; o manual mostra o valor esperado de cada um.',
+    steps:[
+      ['cenarios','nav:cenarios','Abra Simulação › Cenários.'],
+      ['cenarios','sel:#page table','Clique num exemplo (ex.: Exemplo T4) e em Abrir no simulador. O total esperado de cada um está no Manual, seção Cenários de exemplo.'],
+    ], man:'man-s5' },
+  { id:'calculo', t:'Entender como o valor foi calculado',
+    k:'entender calculo calculado como chegou conta formula memoria detalhe detalhado porque valor alto conferir regra explicacao',
+    a:'A tela Serviços calculados mostra a conta de cada serviço: a tarifa usada, a quantidade, o mínimo aplicado, o desconto e de onde veio o preço. O botão (i) ao lado de cada serviço explica a regra em palavras.',
+    steps:[
+      ['simulador','btn:Ver serviços calculados','No Resumo, clique em Ver serviços calculados.'],
+      ['servicos','sel:#page table','Cada linha mostra tarifa × quantidade, mínimo, desconto e o valor sem e com impostos.'],
+      ['servicos','act:svcRule','O botão (i) abre a regra de cálculo daquele serviço.'],
+    ], man:'man-s4' },
+  { id:'desconto', t:'Dar desconto ao cliente',
+    k:'desconto descontar abatimento reduzir baixar preco negociar negociacao porcentagem ajuste manual',
+    a:'No Simulador há o campo “Desconto nas tarifas CLIF (%)”: vale para todos os serviços da CLIF, nunca para os repasses do porto. Se quiser desconto só num serviço, digite o % na linha dele, em Serviços da proposta.',
+    steps:[
+      ['simulador','lbl:Desconto nas tarifas CLIF (%)','Desconto geral: digite o % (ex.: 10). Não afeta os repasses do Porto Itapoá.'],
+      ['simulador','h2:Serviços da proposta','Desconto num serviço só: digite o % no campo da linha do serviço. Ele tem prioridade sobre o geral.'],
+    ], man:'man-s4' },
+  { id:'comparar', t:'Comparar preços (clientes, containers, operações)',
+    k:'comparar comparativo diferenca lado a lado versus melhor mais barato concorrente',
+    a:'A tela Comparativo pega a simulação atual e mostra lado a lado como ficaria para outros clientes, outros tipos de container ou outras operações.',
+    steps:[
+      ['simulador','btn:Comparar','No Resumo, clique em Comparar (ou abra Simulação › Comparativo).'],
+      ['comparativo','h2:O que comparar','Escolha o que comparar (Clientes, Tipos de container, Operações) e marque as colunas.'],
+    ], man:'man-s4' },
+  { id:'cliente', t:'Cadastrar um cliente novo',
+    k:'cadastrar cliente novo nova empresa entidade incluir adicionar registrar contato',
+    a:'Clientes ficam em Cadastros › Clientes e regras. Clique em Nova entidade, preencha código, nome e contato e marque o papel Cliente: só assim ele aparece no Simulador.',
+    steps:[
+      ['clientes','nav:clientes','Abra Cadastros › Clientes e regras.'],
+      ['clientes','act:entityNew','Clique em Nova entidade, preencha os dados e marque o papel Cliente.'],
+    ], man:'man-s2' },
+  { id:'tarifa', t:'Mudar um preço (tarifa) ou cadastrar preço combinado de cliente',
+    k:'tarifa tarifas preco precos mudar alterar trocar editar atualizar reajuste reajustar valor tabela cadastrar negociado combinado especial cliente',
+    a:'Os preços ficam em Cadastros › 4 · Tarifas, uma lista por serviço. Você pode mudar o valor ali mesmo ou incluir um preço só para um cliente (ele passa a valer só para esse cliente). Precisa do perfil Administrador de tarifas, no topo da tela.',
+    steps:[
+      ['tabelas','nav:tabelas','Abra Cadastros › 4 · Tarifas.'],
+      ['tabelas','act:entEdit','O lápis abre a tarifa para editar o valor e o mínimo.'],
+      ['tabelas','act:tarAdd','Em Ações › Adicionar tarifas você inclui um preço só para um cliente, container ou regime.'],
+      ['tabelas','sel:select.role','Se os botões estiverem bloqueados, troque o perfil no topo para Administrador de tarifas.'],
+    ], man:'man-s2' },
+  { id:'faltante', t:'Resolver “tarifa não cadastrada”',
+    k:'tarifa nao cadastrada faltando falta sem preco sem valor cotacao obrigatoria bloqueada erro aviso vermelho nao encontrada consultar',
+    a:'Esse aviso quer dizer que um dos serviços escolhidos não tem preço. Quem tem perfil Administrador de tarifas vê o botão “Cadastrar tarifa” na própria linha: ele abre a tarifa certa e, ao salvar, volta ao simulador já recalculado. Se o serviço for opcional, também dá para desmarcá-lo.',
+    steps:[
+      ['simulador','h2:Serviços da proposta','Procure a linha com o aviso de tarifa não cadastrada e clique em Cadastrar tarifa logo abaixo.'],
+      ['simulador','h2:Resumo da proposta','O Resumo também lista atalhos “Cadastrar tarifa faltante”.'],
+    ], man:'man-s6' },
+  { id:'importar', t:'Importar ou exportar preços pelo Excel',
+    k:'importar importacao exportar excel planilha xlsx arquivo carregar subir baixar modelo varios muitos lote',
+    a:'Para mudar muitos preços de uma vez use Cadastros › Importação Excel: baixe o modelo (ou exporte o que já está cadastrado), preencha no Excel e escolha o arquivo. O sistema confere tudo antes de gravar e nada é apagado.',
+    steps:[
+      ['importacao','nav:importacao','Abra Cadastros › Importação Excel.'],
+      ['importacao','act:tblExportAll','Para começar com os preços atuais, clique em Exportar tarifas cadastradas (ou Baixar modelo para um arquivo vazio).'],
+      ['importacao','h2:1. Escolha o arquivo','Depois de preencher, clique em Escolher arquivo. O sistema mostra o que vai mudar e pede confirmação.'],
+    ], man:'man-s3' },
+  { id:'servico', t:'Cadastrar um serviço novo',
+    k:'servico novo cadastrar criar incluir adicionar catalogo categoria base cobranca',
+    a:'Serviços ficam em Cadastros › 1 · Serviços. Clique em Novo serviço, informe código, nome, categoria e como ele é cobrado (por container, por processo, % do CIF...). Depois vincule o serviço às operações em 3 · Serviços por agrupamento e cadastre o preço em 4 · Tarifas.',
+    steps:[
+      ['catalogo','nav:catalogo','Abra Cadastros › 1 · Serviços.'],
+      ['catalogo','act:svcNew','Clique em Novo serviço.'],
+      ['vinculos','act:linkAdd','Depois, em 3 · Serviços por agrupamento, use Vincular serviços para dizer em quais operações ele entra.'],
+    ], man:'man-s2' },
+  { id:'vinculo', t:'Escolher quais serviços entram em cada operação',
+    k:'vincular vinculo agrupamento operacao servicos entram obrigatorio padrao opcional tirar incluir',
+    a:'Em Cadastros › 3 · Serviços por agrupamento você diz quais serviços cada operação usa e se cada um é obrigatório, padrão (já vem marcado) ou opcional.',
+    steps:[
+      ['vinculos','nav:vinculos','Abra Cadastros › 3 · Serviços por agrupamento.'],
+      ['vinculos','h2:Filtros','Filtre pela operação (agrupamento).'],
+      ['vinculos','act:linkAdd','Vincular serviços inclui serviços nessa operação; na grade você marca Padrão ou Obrigatório.'],
+    ], man:'man-s2' },
+  { id:'operacao', t:'Criar um tipo de operação (agrupamento)',
+    k:'agrupamento operacao tipo nova novo criar cadastrar',
+    a:'Os tipos de operação (desova manual, sem desova, IMO...) ficam em Cadastros › 2 · Agrupamentos. Clique em Novo agrupamento e depois vincule os serviços em 3 · Serviços por agrupamento.',
+    steps:[
+      ['agrupamentos','nav:agrupamentos','Abra Cadastros › 2 · Agrupamentos.'],
+      ['agrupamentos','act:grpNew','Clique em Novo agrupamento.'],
+    ], man:'man-s2' },
+  { id:'impostos', t:'Valor com e sem impostos / mudar impostos e câmbio',
+    k:'imposto impostos tributo iss pis cofins fator 0,97 0,8775 com sem liquido bruto cambio dolar euro moeda conversao configuracao',
+    a:'O simulador mostra o total sem impostos e com impostos. O valor com impostos é o valor sem impostos dividido por um fator: 0,97 para serviços da CLIF e 0,8775 para repasses do Porto Itapoá. Esses fatores e a forma de converter o dólar ficam em Sistema › Configurações.',
+    steps:[
+      ['config','nav:config','Abra Sistema › Configurações.'],
+      ['config','h2:Impostos e arredondamento','Fatores de imposto e arredondamento.'],
+      ['config','h2:Conversão do CIF','Como o câmbio é digitado (ex.: 1 USD = R$ 5,59).'],
+    ], man:'man-s2' },
+  { id:'dolar', t:'Mercadoria em dólar ou euro',
+    k:'dolar usd euro eur moeda estrangeira cambio cotacao converter',
+    a:'No Simulador, em Moeda escolha USD ou EUR e informe o câmbio (quantos reais vale 1 dólar ou euro). O sistema converte o CIF para reais antes de calcular.',
+    steps:[
+      ['simulador','lbl:Moeda','Escolha a moeda do valor da mercadoria.'],
+      ['simulador','lbl:Valor CIF','Informe o valor da mercadoria na moeda escolhida; o campo de câmbio aparece ao lado.'],
+    ], man:'man-s4' },
+  { id:'status', t:'O que significa o status da proposta',
+    k:'status situacao pronta pendente significa cotacao informacoes regra validar fora escopo significa aviso alerta amarelo',
+    a:'O status diz se a proposta pode ser enviada. “Pronta para cotação”: pode enviar. “Pendente de informações”: falta preencher algo ou há dado errado. “Tarifa não cadastrada”: algum serviço está sem preço. “Regra operacional a validar”: mais de 10 dias ou veículo sobre rodas, regras que o Comercial ainda precisa aprovar. “Fora do escopo”: carga com excesso, consulte o Comercial.',
+    steps:[ ['simulador','h2:Resumo da proposta','O status aparece no topo do Resumo, com os alertas logo abaixo.'] ], man:'man-s6' },
+  { id:'outropc', t:'Abri em outro computador e os dados sumiram',
+    k:'outro computador navegador sumiu sumiram perdi apagou vazio dados backup celular',
+    a:'Os dados ficam gravados no navegador onde foram digitados. Em outro computador ou navegador o sistema abre só com as tarifas 2027 e os exemplos. Para levar os preços, exporte as tarifas no computador antigo (Importação Excel › Exportar tarifas cadastradas) e importe no novo.',
+    steps:[ ['importacao','act:tblExportAll','No computador antigo, exporte as tarifas; no novo, importe o arquivo nesta mesma tela.'] ], man:'man-s6' },
+  { id:'perfil', t:'Botões bloqueados / perfil de acesso',
+    k:'perfil bloqueado bloqueada consigo travado editar permissao acesso administrador cadeado desabilitado',
+    a:'O seletor no topo da tela simula o perfil de acesso. Alguns cadastros, como as tarifas, só podem ser editados pelo perfil Administrador de tarifas. Troque o perfil ali para liberar.',
+    steps:[ ['simulador','sel:select.role','Troque o perfil aqui (ex.: Administrador de tarifas).'] ] },
+  { id:'manual', t:'Abrir o manual completo e os modelos',
+    k:'manual ajuda instrucoes tutorial passo a passo guia modelos baixar documentacao',
+    a:'O manual completo, com todos os passos e os arquivos de modelo para baixar, fica em Sistema › Manual.',
+    steps:[ ['manual','nav:manual','Abra Sistema › Manual.'] ], man:'man-s1' },
+];
+
+// glossário em linguagem de leigo
+const ASST_GLOSS = [
+  ['CIF', 'cif valor mercadoria', 'CIF é o valor da mercadoria somado ao frete e ao seguro até chegar ao porto. A armazenagem é cobrada como uma porcentagem desse valor, por isso o simulador pede o CIF.'],
+  ['DTA', 'dta transito aduaneiro', 'DTA (Declaração de Trânsito Aduaneiro) é quando a carga só passa pelo terminal e segue, ainda sem liberar na alfândega, para outra cidade. Tem conferência documental e não tem os repasses do porto.'],
+  ['DTC', 'dtc despacho consumo', 'DTC é quando a carga é liberada pela alfândega aqui mesmo (despacho para consumo). Nesse caso entram os repasses do Porto Itapoá.'],
+  ['Regime', 'regime', 'Regime é a forma como a carga passa pela alfândega: DTC (liberada aqui) ou DTA (segue em trânsito). Muda os serviços cobrados.'],
+  ['Desova', 'desova desovar descarregar esvaziar unitizacao', 'Desova é tirar a carga de dentro do container. Pode ser manual (com pessoas) ou mecanizada (com empilhadeira). Sem desova, o container fica fechado.'],
+  ['Estufagem', 'estufagem estufar ovar carregar container', 'Estufagem é o contrário da desova: colocar a carga dentro do container.'],
+  ['IMO', 'imo perigosa perigoso inflamavel quimico explosivo', 'Carga IMO é carga perigosa (inflamável, química, explosiva etc.). Ela tem um adicional calculado sobre os serviços da CLIF.'],
+  ['Peação', 'peacao amarracao amarrar fixar', 'Peação é amarrar e fixar a carga para ela não se mexer no transporte.'],
+  ['Sobre rodas', 'sobre rodas veiculo veiculos carro caminhao maquina', 'Sobre rodas é carga que anda sozinha: carros, caminhões, máquinas. É cobrada por veículo e por dia.'],
+  ['Excesso / fora de padrão', 'excesso fora padrao oog grande largo alto', 'Carga com excesso é a que passa do tamanho do container. A versão atual não calcula esse caso: consulte o Comercial.'],
+  ['Dry', 'dry seco comum dc hc', 'Dry é o container comum, fechado e sem refrigeração.'],
+  ['Reefer', 'reefer refrigerado frio congelado', 'Reefer é o container refrigerado. Quando um serviço não tem preço próprio para reefer, usa o preço do Dry.'],
+  ['Flat rack / open top', 'flat rack open top aberto plataforma', 'Flat rack e open top são containers abertos (sem paredes ou sem teto), para cargas grandes.'],
+  ['Armazenagem e períodos', 'armazenagem periodo periodos 1o 2o primeiro segundo dias guardar', 'Armazenagem é o tempo que a carga fica guardada. O 1º período cobre até 10 dias; acima disso entra o 2º período, cobrado por dia sobre o CIF.'],
+  ['Repasse', 'repasse repasses porto itapoa terceiro', 'Repasse é um valor cobrado pelo Porto Itapoá que a CLIF só repassa ao cliente. Desconto da CLIF não vale para repasses.'],
+  ['Agrupamento', 'agrupamento agrupamentos', 'Agrupamento é o tipo de operação (desova manual, sem desova, IMO, carga aérea...). Cada um traz a sua lista de serviços.'],
+  ['Tarifa', 'tarifa tarifas', 'Tarifa é o preço de um serviço. Pode ser geral (vale para todos) ou de um cliente (preço combinado só com ele).'],
+  ['Mínimo', 'minimo minima valor minimo', 'Mínimo é o menor valor cobrado. Se a conta der menos, o sistema cobra o mínimo.'],
+  ['Movimentação', 'movimentacao movimentar mov', 'Movimentação é mover o container dentro do terminal (tirar da pilha, posicionar etc.).'],
+  ['Coleta', 'coleta coletar transporte buscar', 'Coleta é o transporte do container do porto até o terminal da CLIF.'],
+  ['AWB', 'awb aereo aerea aviao', 'AWB é o conhecimento de carga aérea. Em carga aérea, a cobrança é por AWB em vez de por container.'],
+  ['Entreposto aduaneiro', 'entreposto aduaneiro', 'Entreposto aduaneiro é guardar a carga com os impostos de importação suspensos até ela ser nacionalizada. Os preços dos períodos são sempre sob consulta.'],
+  ['Armazém geral', 'armazem geral ag', 'Armazém geral é a armazenagem de carga já nacionalizada, fora do controle da alfândega.'],
+  ['CI/DUE', 'ci due declaracao', 'CI/DUE é a quantidade de declarações (de importação ou de exportação) do processo.'],
+  ['Processo', 'processo processos', 'Processo é cada despacho da carga na alfândega. Alguns serviços são cobrados uma vez por processo.'],
+  ['Pré-stacking', 'pre stacking prestacking', 'Pré-stacking é deixar o container no terminal antes do embarque, sem abrir.'],
+  ['Cenário x Histórico', 'cenario historico diferenca', 'Cenário é um rascunho que você pode abrir e mudar. Histórico é um registro fixo, com os preços daquele dia.'],
+];
+
+const ASST_STOP = new Set('a o as os um uma uns umas de da do das dos e em no na nos nas para pra pro por com como que qual quais quando onde eu meu minha voce se me ao aos sobre fazer faco faz fazendo posso preciso quero queria gostaria seria ser esta estou isso isto esse essa la ai ja tem ter algum alguma mais muito so ou nao sim aqui tela sistema simulador clif'.split(' '));
+const asstNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%,]+/g, ' ').trim();
+const asstToks = s => asstNorm(s).split(' ').filter(w => w && !ASST_STOP.has(w));
+// palavras "parecidas": mesmo começo (cobre plural e conjugação: cadastro/cadastrar/cadastrei)
+const asstLike = (a, b) => { if (a === b) return 1; const n = Math.min(a.length, b.length); if (n < 4) return 0; let i = 0; while (i < n && a[i] === b[i]) i++; return i >= Math.max(4, n - 2) ? 0.8 : 0; };
+function asstScore(qt, keys) { let s = 0; for (const q of qt) { let best = 0; for (const k of keys) { const v = asstLike(q, k); if (v > best) best = v; if (best === 1) break; } s += best; } return s; }
+function asstSearch(q) {
+  const qt = asstToks(q); const nq = ' ' + asstNorm(q) + ' ';
+  if (!qt.length) return { topics:[], gloss:[] };
+  const isDef = /\b(o que e|o que sao|que e|significa|significado|quer dizer|define|definicao)\b/.test(nq) || qt.length <= 2;
+  // palavra que aparece em muitos tópicos (ex.: "cliente") pesa menos na escolha
+  const tk = ASST_TOPICS.map(t => asstToks(t.k + ' ' + t.t));
+  const w = qt.map(q => 1 / Math.sqrt(Math.max(1, tk.filter(ks => ks.some(k => asstLike(q, k))).length)));
+  const main = ASST_TOPICS.map(t => asstToks(t.k).slice(0, 4)); // primeiras palavras-chave = assunto principal do tópico
+  const topics = ASST_TOPICS.map((t, i) => { let raw = 0, s = 0; qt.forEach((q, j) => { const b = Math.max(0, ...tk[i].map(k => asstLike(q, k))); raw += b; s += b * w[j] + (main[i].some(k => asstLike(q, k)) ? 0.5 : 0); }); return { t, raw, s: raw ? s + raw * 0.01 - tk[i].length * 0.0001 : 0 }; })
+    .filter(x => x.raw >= 1).sort((a, b) => b.s - a.s);
+  const gloss = ASST_GLOSS.map(g => { const keys = asstToks(g[1]); const phrase = asstNorm(g[1]).split(' ').length > 1 && nq.includes(' ' + asstNorm(g[0]) + ' '); return { g, s: asstScore(qt, keys) + (phrase ? 1 : 0) }; }).filter(x => x.s >= 1).sort((a, b) => b.s - a.s);
+  return { topics, gloss, isDef };
+}
+// sem tópico: trecho do manual com mais palavras da pergunta
+function asstManual(q) {
+  if (typeof MANUAL_HTML === 'undefined') return null;
+  const qt = asstToks(q); if (!qt.length) return null;
+  const d = document.createElement('div'); d.innerHTML = MANUAL_HTML;
+  let sec = null, best = null;
+  for (const el of d.children) {
+    if (el.tagName === 'H3' && el.id) { sec = el.id; continue; }
+    const items = el.matches('ol,ul') ? [...el.querySelectorAll(':scope > li')] : el.querySelector('tr') ? [...el.querySelectorAll('tr')].slice(1) : [el];
+    for (const it of items) { const txt = it.matches('tr') ? [...it.cells].map(c => c.textContent.trim()).join(' · ') : it.textContent.trim(); const s = asstScore(qt, asstToks(txt)); if (s >= 1 && (!best || s > best.s)) best = { s, txt, sec }; }
+  }
+  return best;
+}
+
+// ---------- estado e painel ----------
+const ASST = { open:false, log:[], demo:null };
+const asstEsc = s => esc(s);
+function asstHTML() {
+  const sug = ['Como faço uma proposta?', 'Como gero o PDF para o cliente?', 'O que é CIF?', 'Como dou desconto?', 'Apareceu tarifa não cadastrada', 'Como mudo um preço?'];
+  return `<div class="asst-hd"><span class="asst-av">${ic('info')}</span><div><b>Assistente</b><div class="small muted">Pergunte com suas palavras. Eu explico e mostro na tela.</div></div><button class="iconbtn" data-act="asstClose" aria-label="Fechar assistente" title="Fechar">✕</button></div>
+  <div class="asst-log" aria-live="polite">${ASST.log.length ? ASST.log.map(asstMsgHTML).join('') : `<div class="asst-msg bot"><p>Olá! Sou o assistente do simulador. Pode perguntar do seu jeito, por exemplo “como faço um orçamento?” ou “o que é DTA?”.</p><p class="small muted">Toque numa sugestão:</p><div class="asst-chips">${sug.map(s => `<button class="asst-chip" data-act="asstAsk" data-q="${asstEsc(s)}">${asstEsc(s)}</button>`).join('')}</div></div>`}</div>
+  <form class="asst-in" onsubmit="return false"><input id="asst-q" type="text" placeholder="Escreva sua dúvida…" autocomplete="off" aria-label="Sua dúvida"><button class="btn pri" data-act="asstSend">Perguntar</button></form>`;
+}
+function asstMsgHTML(m) {
+  if (m.who === 'me') return `<div class="asst-msg me">${asstEsc(m.q)}</div>`;
+  return `<div class="asst-msg bot">${m.html}</div>`;
+}
+function asstAnswer(q) {
+  const r = asstSearch(q); let h = '';
+  const top = r.topics[0], g = r.gloss[0];
+  const preferGloss = g && (!top || (r.isDef && g.s >= top.raw * 0.6) || g.s > top.raw);
+  if (preferGloss) {
+    h += `<p><b>${asstEsc(g.g[0])}</b>: ${asstEsc(g.g[2])}</p>`;
+    if (top && top.raw >= 1.5) h += asstTopicHTML(top.t, true);
+  } else if (top) {
+    h += asstTopicHTML(top.t);
+    if (g && g.s >= 1.6) h += `<p class="small"><b>${asstEsc(g.g[0])}</b>: ${asstEsc(g.g[2])}</p>`;
+  }
+  const others = r.topics.filter(x => !top || x.t !== top.t).slice(0, 3);
+  if (h && others.length) h += `<p class="small muted" style="margin-bottom:4px">Talvez você queira:</p><div class="asst-chips">${others.map(x => `<button class="asst-chip" data-act="asstTopic" data-id="${x.t.id}">${asstEsc(x.t.t)}</button>`).join('')}</div>`;
+  if (!h) {
+    const m = asstManual(q);
+    if (m) h = `<p>Não tenho um passo a passo pronto para isso, mas o manual diz:</p><blockquote class="asst-quote">${asstEsc(m.txt.length > 420 ? m.txt.slice(0, 420) + '…' : m.txt)}</blockquote><button class="btn sm" data-act="asstMan" data-id="${m.sec}">Ler no manual</button>`;
+    else h = `<p>Não entendi bem. Tente com outras palavras, por exemplo “como faço uma proposta”, “como cadastro um cliente” ou “o que é desova”.</p>`;
+    h += `<div class="asst-chips" style="margin-top:8px">${ASST_TOPICS.slice(0, 6).map(t => `<button class="asst-chip" data-act="asstTopic" data-id="${t.id}">${asstEsc(t.t)}</button>`).join('')}</div>`;
+  }
+  return h;
+}
+function asstTopicHTML(t, compact) {
+  return `${compact ? `<p class="small muted" style="margin-bottom:2px">Relacionado:</p><p><b>${asstEsc(t.t)}</b></p>` : `<p><b>${asstEsc(t.t)}</b></p><p>${asstEsc(t.a)}</p>`}
+  ${compact ? '' : `<ol class="asst-steps">${t.steps.map(s => `<li>${asstEsc(s[2])}</li>`).join('')}</ol>`}
+  <div class="asst-acts"><button class="btn pri sm" data-act="asstDemo" data-id="${t.id}">▶ Mostrar na tela</button>${t.man ? `<button class="btn sm" data-act="asstMan" data-id="${t.man}">Ler no manual</button>` : ''}</div>`;
+}
+function asstRender() {
+  let fab = document.getElementById('asst-fab');
+  if (!fab) { fab = document.createElement('button'); fab.id = 'asst-fab'; fab.className = 'asst-fab'; fab.dataset.act = 'asstToggle'; fab.setAttribute('aria-label', 'Abrir assistente: como faço?'); fab.innerHTML = `<span>?</span><b>Como faço?</b>`; document.body.appendChild(fab); }
+  let p = document.getElementById('asst-panel');
+  if (!p) { p = document.createElement('section'); p.id = 'asst-panel'; p.className = 'asst-panel card'; p.setAttribute('aria-label', 'Assistente'); document.body.appendChild(p); }
+  p.hidden = !ASST.open || !!ASST.demo; fab.hidden = !!ASST.demo || ASST.open;
+  if (!p.hidden) { p.innerHTML = asstHTML(); const lg = p.querySelector('.asst-log'); lg.scrollTop = lg.scrollHeight; const i = p.querySelector('#asst-q'); i.focus(); i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ACT.asstSend(); } }); }
+}
+function asstPush(q, html) { ASST.log.push({ who:'me', q }); ASST.log.push({ who:'bot', html }); if (ASST.log.length > 30) ASST.log.splice(0, ASST.log.length - 30); asstRender(); }
+ACT.asstToggle = () => { ASST.open = !ASST.open; asstRender(); };
+ACT.asstClose = () => { ASST.open = false; asstRender(); };
+ACT.asstSend = () => { const i = document.getElementById('asst-q'); const q = (i && i.value || '').trim(); if (!q) return; asstPush(q, asstAnswer(q)); };
+ACT.asstAsk = el => asstPush(el.dataset.q, asstAnswer(el.dataset.q));
+ACT.asstTopic = el => { const t = ASST_TOPICS.find(x => x.id === el.dataset.id); if (t) asstPush(t.t, asstTopicHTML(t)); };
+ACT.asstMan = el => { ASST.open = false; asstRender(); go('manual'); setTimeout(() => { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior:'smooth', block:'start' }); }, 80); };
+
+// ---------- demonstração guiada ----------
+function asstFind(target) {
+  const [kind, ...rest] = target.split(':'); const v = rest.join(':');
+  const vis = e => e && e.getClientRects().length > 0;
+  const first = list => [...list].find(vis) || null;
+  const byText = (sel, txt, starts) => first([...document.querySelectorAll(sel)].filter(e => { const t = asstNorm(e.textContent); const n = asstNorm(txt); return starts ? t.startsWith(n) : t === n || t.includes(n); }));
+  if (kind === 'nav') return first(document.querySelectorAll(`.side [data-go="${v}"]`));
+  if (kind === 'act') return first(document.querySelectorAll(`#page [data-act="${v}"]`));
+  if (kind === 'sel') return first(document.querySelectorAll(v));
+  if (kind === 'btn') return byText('#page button, #page a, #page summary', v, true);
+  if (kind === 'h2') { const h = byText('#page h2', v, true); return h ? (h.closest('.card') || h) : null; }
+  if (kind === 'lbl') { const l = byText('#page label', v, true) || [...document.querySelectorAll('#page label')].find(e => asstNorm(e.textContent) === asstNorm(v)); return l ? (l.classList.contains('pill') ? l : (l.closest('.f') || l.parentElement)) : null; }
+  return null;
+}
+ACT.asstDemo = el => { const t = ASST_TOPICS.find(x => x.id === el.dataset.id); if (!t) return; ASST.demo = { t, i:0, from: ui.page }; asstRender(); asstStep(); };
+function asstStep() {
+  const d = ASST.demo; if (!d) return; const [page, target, text] = d.t.steps[d.i];
+  if (ui.page !== page) go(page);
+  let ov = document.getElementById('asst-ov');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'asst-ov'; ov.innerHTML = `<div class="asst-block"></div><div class="asst-spot"></div><div class="asst-tip card" role="dialog" aria-live="polite"></div>`; document.body.appendChild(ov);
+    ov.addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) asstNav(b.dataset.demo); }); }
+  const el = asstFind(target);
+  if (el) el.scrollIntoView({ block: el.getBoundingClientRect().height > window.innerHeight * 0.6 ? 'start' : 'center', behavior:'instant' });
+  const last = d.i === d.t.steps.length - 1;
+  ov.querySelector('.asst-tip').innerHTML = `<div class="small muted">${asstEsc(d.t.t)} · passo ${d.i + 1} de ${d.t.steps.length}</div><p style="margin:8px 0 12px">${asstEsc(text)}</p>${el ? '' : '<p class="small muted">(Este item aparece quando a tela tem dados ou o cartão está aberto.)</p>'}<div class="asst-acts"><button class="btn sm" data-demo="prev" ${d.i ? '' : 'disabled'}>Anterior</button><button class="btn pri sm" data-demo="${last ? 'end' : 'next'}">${last ? 'Concluir' : 'Próximo'}</button><button class="btn sm lnk" data-demo="end">Sair</button></div><div class="small muted" style="margin-top:6px">Só demonstração: nada é alterado.</div>`;
+  d.el = el; asstPlace();
+  const nb = ov.querySelector('[data-demo="next"],[data-demo="end"]'); if (nb) nb.focus();
+}
+function asstPlace() {
+  const d = ASST.demo, ov = document.getElementById('asst-ov'); if (!d || !ov) return;
+  const spot = ov.querySelector('.asst-spot'), tip = ov.querySelector('.asst-tip');
+  const W = window.innerWidth, H = window.innerHeight, tw = Math.min(360, W - 24);
+  tip.style.width = tw + 'px';
+  if (d.el && d.el.isConnected) {
+    const r = d.el.getBoundingClientRect(), pad = 6;
+    Object.assign(spot.style, { display:'block', left:(r.left - pad) + 'px', top:(r.top - pad) + 'px', width:(r.width + pad * 2) + 'px', height:(r.height + pad * 2) + 'px' });
+    const th = tip.offsetHeight || 160;
+    let top = r.bottom + 14; if (top + th > H - 10) top = r.top - th - 14; if (top < 10) top = Math.min(H - th - 10, Math.max(10, r.top + 10));
+    let left = r.left;
+    if (r.height > H * 0.5 || top === Math.max(10, r.top + 10)) { // alvo alto: dica ao lado, sem cobrir
+      if (r.right + tw + 16 < W) { left = r.right + 14; top = Math.max(10, Math.min(r.top, H - th - 10)); }
+      else if (r.left - tw - 16 > 0) { left = r.left - tw - 14; top = Math.max(10, Math.min(r.top, H - th - 10)); }
+    }
+    left = Math.max(12, Math.min(left, W - tw - 12));
+    Object.assign(tip.style, { left:left + 'px', top:top + 'px' });
+  } else {
+    spot.style.display = 'none';
+    Object.assign(tip.style, { left:((W - tw) / 2) + 'px', top:(H / 2 - 90) + 'px' });
+  }
+  ov.classList.toggle('nospot', !(d.el && d.el.isConnected));
+}
+function asstNav(k) {
+  const d = ASST.demo; if (!d) return;
+  if (k === 'next' && d.i < d.t.steps.length - 1) { d.i++; return asstStep(); }
+  if (k === 'prev' && d.i > 0) { d.i--; return asstStep(); }
+  if (k === 'end') { const ov = document.getElementById('asst-ov'); if (ov) ov.remove(); ASST.demo = null; ASST.open = true; asstRender(); }
+}
+window.addEventListener('resize', asstPlace);
+window.addEventListener('scroll', asstPlace, true);
+document.addEventListener('keydown', e => { if (!ASST.demo) return; if (e.key === 'Escape') asstNav('end'); else if (e.key === 'ArrowRight') asstNav('next'); else if (e.key === 'ArrowLeft') asstNav('prev'); });
+// o botão flutuante é recriado depois de cada render da casca
+{ const _render = render; render = function () { _render.apply(this, arguments); asstRender(); }; }
 
 // ---------- Catálogo de serviços ----------
 // KPIs da tela 1: um card por categoria (mais o total); clicar filtra o grid pela categoria, clicar de novo ou no total limpa
