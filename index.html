@@ -348,6 +348,9 @@ const BASES = {
   PEDIDO:{ label:'Por pedido', qty:'prime', pct:false },
   KIT:{ label:'Por kit', qty:'prime', pct:false },
   VALOR_CARGA:{ label:'% do valor da carga', qty:'valorCarga', pct:true },
+  VEICULO_DIA:{ label:'Por veículo/dia', qty:'veiculosDias', pct:false },
+  UNICA:{ label:'Valor único (1 por cotação)', qty:'unica', pct:false },
+  SOBRE_CLIF:{ label:'% sobre os serviços CLIF', qty:'clif', pct:true },
 };
 const MIN_BASES = { CONTAINER:'por container', CI_DUE:'por CI/DUE', PROCESSO:'por processo', AWB:'por AWB', VEICULO:'por veículo' };
 const B26 = 'Projeto Simulador CLIF › BASE_TARIFAS', S26 = 'Simulador 2026';
@@ -586,9 +589,88 @@ function seedDB(withReference = false) {
   const links = [];
   for (const g of groups) { g.members.forEach((m, i) => links.push({ id: g.id + '|' + m.svc, group: g.id, svc: m.svc, def: m.def, mandatory: m.mandatory, cond: m.cond, mult: m.mult, active: m.active !== false, order: i + 1 })); delete g.members; delete g.table; }
   const settings = { fClif:0.97, fPorto:0.8775, fxConvention:'BRL_POR_ESTRANGEIRA', role:'admin', rounding:2 };
-  const db = { v:9, categories: seedCategories(), entities, containerTypes, services, tables: withReference ? tables : [masterTable()], conditional, groups, links, settings, scenarios:[], history:[], imports:[], audit:[] };
-  if (!withReference) applyAgrPlanilha(db);
+  const db = { v:10, categories: seedCategories(), entities, containerTypes, services, tables: withReference ? tables : [masterTable()], conditional, groups, links, settings, scenarios:[], history:[], imports:[], audit:[] };
+  if (!withReference) { applyAgrPlanilha(db); applyRegras2027(db); }
   return db;
+}
+
+// ---------- Regras 2027 (planilha "SIMULADOR VERSÃO BETA 2027", guias regras de seleção e motor de cálculo) ----------
+// Código tarifário 2027 (base tabelas) de cada serviço do catálogo.
+const REF2027 = { COL_DTC:'1000', COL_DTA:'1001', COL_FLAT:'1002', COL_FLAT_EXC:'10051', VAZIO_ITP:'1003', VAZIO_ITJ:'1004', TRANSP_EXP:'1005', TRANSF_CLIA:'SARA98/S100', ESCOLTA:'10055', LOCACAO:'10110',
+  SEG_T_DTC:'1006', SEG_T_DTA:'1007', SEG_T_EXC:'1008', SEG_T_EXP:'1009', SEG_A:'99609', P1:'1010', P2:'1011', P1_ENT:'1015', P2_ENT:'1014', P1_AER:'1030', P2_AER:'1031',
+  REEFER_MON:'10083', MOV:'98101', MOV_FLAT:'98102', PESAGEM:'10056', LACRE:'10118', RECEB_DTA:'10057', POSIC:'99610 / 99611', POSIC_CX:'10060', VISTORIA:'10072',
+  DESOVA_MAN:'98150', ESTUF_MAN:'98152', DESOVA_MEC:'98160', ESTUF_MEC:'98161', AER_MAN:'98170', AER_MEC:'98180', NAC_RODAS:'10147', PICK_PALLET:'SARA203/S194', PICK_CAIXA:'SARA109/S110',
+  PEACAO:'10082', PEACAO_OP:'10114', CTRL_ENT:'10070', INSP_MUD:'98200', CINT_POLI:'10101', CINT_METAL:'10097', CANC_ATI:'99634', CANC_SERV:'99633',
+  REP_VAR:'Repasse 1 (mín. 2)', REP_SCAN:'Repasse 3', REP_ACESSO:'Repasse 4', REP_RET:'Repasse 5', IMO_ADIC:'98195' };
+const NEW2027 = [
+  ['PEACAO_OP','Peação','MOVIMENTAÇÃO','PADRAO','UNICA'],
+  ['REP_SCAN','Repasse Porto Itapoá – inspeção não invasiva (scanner)','REPASSE PORTO','PADRAO','CONTAINER'],
+  ['REP_ACESSO','Repasse Porto Itapoá – controle de acesso cheio','REPASSE PORTO','PADRAO','CONTAINER'],
+  ['REP_RET','Repasse Porto Itapoá – retirada de container','REPASSE PORTO','PADRAO','CONTAINER'],
+  ['IMO_ADIC','Cargas químicas com classificação IMO (adicional sobre os serviços CLIF)','CUSTO EXTRA','ESPECIAL','SOBRE_CLIF'],
+];
+// Serviço → condição da guia "regras de seleção" (tipo de contêiner, modalidade e condição).
+const COND2027 = {
+  COL_DTC:{ regime:'DTC', equip:'std' }, COL_DTA:{ regime:'DTA', equip:'std' }, COL_FLAT:{ equip:'flat', oog:false }, COL_FLAT_EXC:{ equip:'flat', oog:true },
+  SEG_T_DTC:{ regime:'DTC', oog:false }, SEG_T_DTA:{ regime:'DTA', oog:false }, SEG_T_EXC:{ oog:true }, RECEB_DTA:{ regime:'DTA' },
+  MOV:{ equip:'std' }, MOV_FLAT:{ equip:'flat' },
+  VAZIO_ITP:{ desova:true }, PEACAO_OP:{ peacao:true }, NAC_RODAS:{ rodas:true },
+  REP_VAR:{ regime:'DTC' }, REP_SCAN:{ regime:'DTC' }, REP_ACESSO:{ regime:'DTC' }, REP_RET:{ regime:'DTC' },
+};
+// Ordem da planilha dentro dos agrupamentos de container.
+const ORDER2027 = ['COL_DTC','COL_DTA','COL_FLAT','COL_FLAT_EXC','SEG_T_DTC','SEG_T_DTA','SEG_T_EXC','P1','P1_ENT','P2','P2_ENT','SEG_A','MOV','MOV_FLAT','PESAGEM','RECEB_DTA','LACRE','VAZIO_ITP','DESOVA_MAN','ESTUF_MAN','DESOVA_MEC','ESTUF_MEC','PEACAO_OP','NAC_RODAS','CTRL_ENT','REEFER_MON','REP_VAR','REP_SCAN','REP_ACESSO','REP_RET'];
+// Tarifas da guia "base tabelas" 2027: [serviço, container, valor (fração p/ %), mínimo R$, base do mínimo]. 'C' = sob consulta.
+const TARIFAS2027 = [
+  ['COL_DTC','DRY',1231],['COL_DTA','DRY',2132],['COL_FLAT','FLAT',3563],['COL_FLAT_EXC','FLAT','C'],['VAZIO_ITP','DRY',613],['VAZIO_ITJ','DRY',3227],['TRANSP_EXP','DRY',1231],['TRANSF_CLIA','DRY',496],
+  ['SEG_T_DTC','DRY',0.0014],['SEG_T_DTA','DRY',0.0018],['SEG_T_EXC','DRY','C'],['SEG_T_EXP','DRY',0.0018],['SEG_A','DRY',0.0027],
+  ['P1','DRY',0.0052,855,'CONTAINER'],['P2','DRY',0.003,162,'CONTAINER'],['P1_ENT','DRY','C'],['P2_ENT','DRY','C'],['P1_AER','NA',0.0112,855,'AWB'],['P2_AER','NA',0.0031,162,'AWB'],
+  ['REEFER_MON','REEFER',357],['MOV','DRY',565],['MOV_FLAT','FLAT',1130],['PESAGEM','DRY',357],['RECEB_DTA','DRY',713],['LACRE','DRY',546],['POSIC','DRY',1144],['POSIC','FLAT',1715],['POSIC_CX','DRY',17],['VISTORIA','DRY',1345],
+  ['DESOVA_MAN','DRY',2757],['ESTUF_MAN','DRY',2757],['DESOVA_MEC','DRY',2206],['ESTUF_MEC','DRY',2206],['AER_MAN','NA',1568],['AER_MEC','NA',1277],['NAC_RODAS','DRY',1710],
+  ['PICK_PALLET','DRY',108],['PICK_CAIXA','DRY',17],['PEACAO','DRY',564],['CTRL_ENT','DRY',1413],['INSP_MUD','DRY',13768],['CINT_POLI','DRY',38],['CINT_METAL','DRY',59],['CANC_ATI','DRY',1054],['CANC_SERV','DRY',998],
+  ['REP_VAR','DRY',0.00653,1433,'CONTAINER'],['REP_SCAN','DRY',501],['REP_ACESSO','DRY',121],['REP_RET','DRY',485],['IMO_ADIC','DRY',1],
+];
+function loadTarifas2027(db) { // usado nos testes; no app as tarifas entram pela importação Excel
+  const M = db.tables.find(t => t.id === MASTER_TABLE);
+  for (const [svc, ct, v, min, mb] of TARIFAS2027) { M.entries = M.entries.filter(e => !(e.svc === svc && e.ct === ct && !e.reg && !e.cust));
+    M.entries.push({ id: svc + ':' + ct, svc, ct, value: v === 'C' ? null : v, min: min ?? null, minBasis: mb || null, currency:'BRL', status: v === 'C' ? 'cotacao' : 'confirmado', src:'Base tabelas 2027', cands:[] }); }
+  return db;
+}
+function applyRegras2027(db) {
+  const log = [];
+  for (const [code, name, category, cls, basis] of NEW2027) if (!db.services.some(s => s.code === code)) {
+    db.services.push({ code, name, category, cls, basis, rule:{ type:'simples' }, taxGroup: category === 'REPASSE PORTO' ? 'repasse' : 'clif', active:true }); log.push('serviço ' + code + ' incluído');
+  }
+  const setSvc = (code, o) => { const s = db.services.find(x => x.code === code); if (!s) return; for (const [k, v] of Object.entries(o)) if (JSON.stringify(s[k]) !== JSON.stringify(v)) { log.push(code + '.' + k + ': ' + JSON.stringify(s[k]) + ' → ' + JSON.stringify(v)); s[k] = v; } };
+  setSvc('LACRE', { basis:'PROCESSO' }); setSvc('RECEB_DTA', { basis:'PROCESSO', name:'Conferência documental DTA – recebimento e/ou carregamento' });
+  setSvc('NAC_RODAS', { basis:'VEICULO_DIA' }); setSvc('PEACAO', { cls:'EXTRA' });
+  setSvc('REP_VAR', { name:'Repasse Porto Itapoá – importação 1º período (% do CIF, mínimo por container)' });
+  setSvc('REP_FIX', { active:false });
+  for (const s of db.services) if (REF2027[s.code] && s.ref !== REF2027[s.code]) s.ref = REF2027[s.code];
+  if (!db.links) db.links = [];
+  for (const g of db.groups) {
+    const unit = g.flags && g.flags.unit;
+    const L = db.links.filter(l => l.group === g.id);
+    const has = code => L.find(l => l.svc === code);
+    const add = (code, o = {}) => { if (has(code)) return; const l = { id: g.id + '|' + code, group: g.id, svc: code, def: true, mandatory: false, cond: null, mult: 1, active: true, order: 999, ...o }; db.links.push(l); L.push(l); log.push(g.id + ': ' + code + ' incluído'); };
+    if (!unit) { // agrupamentos de container (planilha: Standard / Open Top / Flat Rack)
+      const ent = has('P1_ENT');
+      for (const c of ['COL_DTC','COL_DTA','COL_FLAT','SEG_T_DTC','SEG_T_DTA', ent ? 'P1_ENT' : 'P1', ent ? 'P2_ENT' : 'P2','SEG_A','MOV','MOV_FLAT','PESAGEM','RECEB_DTA','LACRE','PEACAO_OP','NAC_RODAS','REP_VAR','REP_SCAN','REP_ACESSO','REP_RET']) add(c);
+      if (has('DESOVA_MAN') || has('DESOVA_MEC')) add('VAZIO_ITP');
+    }
+    if (unit === 'VEICULO') add('NAC_RODAS');
+    for (const l of L) {
+      const want = COND2027[l.svc] && !(unit === 'VEICULO' && l.svc === 'NAC_RODAS') ? COND2027[l.svc] : l.cond;
+      if (JSON.stringify(want || null) !== JSON.stringify(l.cond || null)) { log.push(g.id + ': condição de ' + l.svc + ' → ' + JSON.stringify(want)); l.cond = want; }
+      if (['P1','P1_ENT','P1_AER','P1_ROD'].includes(l.svc)) l.mandatory = true;
+      if (!unit && ORDER2027.includes(l.svc) && !l.def) { l.def = true; log.push(g.id + ': ' + l.svc + ' passa a ser padrão'); }
+      if (l.svc === 'REP_FIX' && l.active) { l.active = false; log.push(g.id + ': REP_FIX desativado (substituído por REP_SCAN, REP_ACESSO e REP_RET)'); }
+      if (l.svc === 'PEACAO' && l.def) { l.def = false; log.push(g.id + ': retirada de material de peação (10082) deixa de ser padrão'); }
+    }
+    if (!unit) { const ord = c => { const i = ORDER2027.indexOf(c); return i < 0 ? 900 : i; }; L.sort((a, b) => ord(a.svc) - ord(b.svc) || a.order - b.order).forEach((l, i) => l.order = i + 1); }
+  }
+  const fl = (db.containerTypes || []).find(c => c.id === 'FLAT'); if (fl && !fl.fallback) { fl.fallback = 'DRY'; fl.note = 'Regras 2027: serviços de tipo "qualquer" usam a tarifa Dry; coleta e movimentação têm serviço próprio para flat rack/open top.'; log.push('FLAT passa a usar a tarifa Dry quando não houver tarifa própria'); }
+  db.settings = Object.assign({ dias1P:10, permValidada:false, rodasValidada:false }, db.settings);
+  return log;
 }
 
 // ---------- utilitários de tarifa ----------
@@ -634,13 +716,15 @@ function condRate(db, tableId, cc) { for (const t of tableChain(db, tableId)) if
 function evalCond(cond, ctx) { if (!cond) return true; return Object.entries(cond).every(([k, v]) => ctx[k] === v); }
 
 const DEFAULT_SIM = { customer:'C-LYKE', table:'TARIFAS', group:'G-DMEC', ct:'DRY', qty:1, processos:1, ciDue:1, cif:100000, currency:'BRL', fx:5.00, cifMode:'total',
-  days:10, pallets:0, caixas:0, regime:'DTC', peacao:false, imo:false, oog:false, ag:{ pallets:20, bins:20, pedidos:30, kits:100, quinzenas:1, valor:200000 },
+  days:10, pallets:0, caixas:0, regime:'DTC', peacao:false, imo:false, oog:false, rodas:false, veiculos:0, descClif:0, ag:{ pallets:20, bins:20, pedidos:30, kits:100, quinzenas:1, valor:200000 },
   sel:{}, extras:[], adj:{}, disc:{}, condOff:{} };
 
 function simContext(db, sim) {
   const g = db.groups.find(x => x.id === sim.group);
   const f = g ? g.flags : {};
-  return { regime: sim.regime, equip: sim.ct === 'FLAT' ? 'flat' : 'std', oog: !!(f.oog || sim.oog), imo: !!(f.imo || sim.imo), peacao: !!sim.peacao, reefer: !!f.reefer, ag: !!f.ag };
+  const desova = !!g && groupLinks(db, g.id).some(l => l.active !== false && (l.svc === 'DESOVA_MAN' || l.svc === 'DESOVA_MEC'));
+  return { regime: sim.regime, equip: sim.ct === 'FLAT' ? 'flat' : 'std', oog: !!(f.oog || sim.oog), imo: !!(f.imo || sim.imo), peacao: !!sim.peacao, reefer: !!f.reefer, ag: !!f.ag,
+    rodas: !!(sim.rodas || f.unit === 'VEICULO'), desova };
 }
 
 // Lista de serviços da proposta: membros do grupo (padrão conforme condição, ajustável) + adicionais.
@@ -663,86 +747,117 @@ function cifBRL(db, sim) {
   return db.settings.fxConvention === 'BRL_POR_ESTRANGEIRA' ? sim.cif * fx : sim.cif / fx;
 }
 
+// Situação da cotação (guia "motor de cálculo" 2027): a prioridade mais alta encontrada define o status.
+const STATUS2027 = { fora:['Operação fora do escopo','neg'], pendinfo:['Pendente de informações','neg'], semtarifa:['Tarifa não cadastrada','warn'], validar:['Regra operacional a validar','warn'], pronta:['Pronta para cotação','pos'] };
+const P2_SVCS = ['P2','P2_ENT','P2_AER','P2_ROD'];
 function calcSim(db, sim) {
   const g = db.groups.find(x => x.id === sim.group);
+  const f = (g && g.flags) || {};
   const ctx = simContext(db, sim);
   const sel = selection(db, sim);
-  const errors = [];
-  const q = sim.qty, days = Math.max(0, sim.days | 0);
+  const st = db.settings || {};
+  const errors = [], scope = [];
+  const q = +sim.qty, days = Math.max(0, sim.days | 0);
   let cif = cifBRL(db, sim);
-  if (g && !g.flags.ag && cif == null) errors.push('Informe um câmbio válido: o CIF em ' + sim.currency + ' precisa ser convertido para R$ antes dos cálculos em % do CIF.');
+  const unitWord = f.unit === 'VEICULO' ? 'veículos' : f.unit === 'AWB' ? 'AWBs' : 'containers';
+  // Verificações da cotação (regras 2027)
   if (!db.tables.some(t => t.id === sim.table)) errors.push('Lista de tarifas não encontrada. Recarregue a página.');
-  if (!(q >= 1)) errors.push('A quantidade precisa ser 1 ou mais.');
-  if (g && !g.flags.ag && !(+sim.cif >= 0)) errors.push('Informe um valor CIF válido (zero ou positivo).');
+  if (ctx.oog && !f.ag) scope.push('Carga com excesso (fora de padrão): funcionalidade não disponível na versão 1.0. Consultar o comercial.');
+  if (g && !f.ag) {
+    if (sim.currency !== 'BRL' && cif == null) errors.push('Informar a cotação da moeda (maior que zero): o CIF precisa ser convertido para R$.');
+    if (!(+sim.cif > 0)) errors.push('Informar o valor CIF (maior que zero).');
+    if (sim.dtIn && sim.dtOut && sim.dtOut < sim.dtIn) errors.push('Data de saída anterior à data de entrada.');
+    else if (!(days >= 1)) errors.push('Informar as datas de entrada e saída da carga (ou os dias de armazenagem).');
+  }
+  if (!(q >= 1 && q === Math.floor(q))) errors.push('Informar a quantidade de ' + unitWord + ' (inteiro positivo).');
+  const veic = f.unit === 'VEICULO' ? q : +sim.veiculos || 0;
+  if (ctx.rodas && f.unit !== 'VEICULO' && !(veic >= 1 && veic === Math.floor(veic))) errors.push('Sobre rodas: informar a quantidade de veículos (inteiro positivo).');
   // CIF por unidade: CIF de cada container × quantidade = CIF total; CIF total da operação: o % incide uma vez sobre o valor informado
   const cifUnit = cif; if (cif != null && sim.cifMode === 'porUnidade') cif = cif * q;
-  const cifTxt = () => sim.cifMode === 'porUnidade' ? `CIF ${fmtBRL(cif)} (${fmtBRL(cifUnit)} por unidade × ${q})` : `CIF total ${fmtBRL(cif)}`;
-  const lines = [], surch = { imo: [], oog: [] };
+  const cifTxt = () => sim.cifMode === 'porUnidade' ? `CIF ${fmtBRL(cif)} (${fmtBRL(cifUnit)} por unidade × ${q})` : `CIF ${fmtBRL(cif)}`;
+  const lines = [], surch = { oog: [] };
   for (const s of sel.filter(x => x.selected)) {
     const svc = db.services.find(x => x.code === s.svc); if (!svc) continue;
-    const ct = (g && (g.flags.unit === 'AWB' || g.flags.unit === 'VEICULO' || g.flags.unit === 'AG')) ? 'NA' : sim.ct;
+    if (svc.basis === 'SOBRE_CLIF') continue; // adicional IMO: calculado depois, sobre o total dos serviços CLIF
+    const ct = (g && (f.unit === 'AWB' || f.unit === 'VEICULO' || f.unit === 'AG')) ? 'NA' : sim.ct;
     let e = findEntry(db, sim.table || MASTER_TABLE, svc.code, ct, sim.regime, sim.customer);
     if (!e && ct === 'NA') e = findEntry(db, sim.table || MASTER_TABLE, svc.code, 'DRY', sim.regime, sim.customer); // aéreo/rodas/AG: aceita a tarifa cadastrada como Dry
     if (!e || (e.value == null && e.status !== 'cotacao' && e.status !== 'indisponivel')) { const ge = findGlobal(db, sim, svc.code, ct, sim.regime); if (ge) e = ge; }
-    const L = { svc: svc.code, name: svc.name, category: svc.category, cls: svc.cls, basis: svc.basis, origin: s.origin, mandatory: s.mandatory, taxGroup: svc.taxGroup,
-      rate: e ? e.value : null, status: e ? e.status : 'indisponivel', src: e ? e.src + (e.global ? ' (tabela para todos os agrupamentos: ' + e.table.id + ')' : e.table.id !== sim.table ? ' (herdado de ' + e.table.name + ')' : '') + (e.viaFallback ? ' · tarifa Dry usada para ' + ct : '') : 'Sem tarifa nesta tabela para ' + ct,
+    const L = { svc: svc.code, ref: svc.ref || '', name: svc.name, category: svc.category, cls: svc.cls, basis: svc.basis, origin: s.origin, mandatory: s.mandatory, taxGroup: svc.taxGroup,
+      rate: e ? e.value : null, status: e ? e.status : 'indisponivel', src: e ? e.src + (e.global ? ' (tabela para todos os agrupamentos: ' + e.table.id + ')' : e.table.id !== sim.table ? ' (herdado de ' + e.table.name + ')' : '') + (e.viaFallback ? ' · tarifa Dry usada para ' + ct : '') : 'Sem tarifa cadastrada para ' + ct,
       tableId: e ? e.table.id : null, tableVersion: e ? e.table.version : null, qty: null, baseValue: null, min: e ? e.min : null, minBasis: e ? e.minBasis : null, amount: null, rule: '' };
     if (svc.cls === 'NA' || svc.cls === 'NAO_COBRAVEL') { L.amount = 0; L.rule = 'Não gera cobrança (' + CLASSES[svc.cls] + ')'; L.status = e ? e.status : 'adotado'; lines.push(L); continue; }
-    if (!e || e.value == null || errors.length && BASES[svc.basis].qty === 'cif') { L.rule = !e ? 'Sem tarifa' : e.value == null ? STATUS[e.status] : 'Aguardando câmbio'; lines.push(L); continue; }
+    const B = BASES[svc.basis] || BASES.CONTAINER;
+    if (!e || e.value == null || (cif == null && B.qty === 'cif')) { L.rule = !e ? 'Tarifa não cadastrada' : e.value == null ? (e.status === 'pendente' ? 'Tarifa sem valor' : STATUS[e.status]) : 'Aguardando câmbio'; lines.push(L); continue; }
     const v = e.value, rule = svc.rule || { type:'simples' };
-    const minQty = e.minBasis === 'CI_DUE' ? sim.ciDue : e.minBasis === 'PROCESSO' ? sim.processos : q;
+    const minQty = e.minBasis === 'CI_DUE' ? sim.ciDue : e.minBasis === 'PROCESSO' ? sim.processos : e.minBasis === 'VEICULO' ? veic : q;
     const minTot = e.min != null ? e.min * minQty : 0;
-    const minTxt = e.min != null ? ` · mín. R$ ${e.min} ${MIN_BASES[e.minBasis] || ''}` : '';
     let amt = 0, qty = 0, base = null, txt = '';
     switch (svc.basis) {
       case 'CIF': case 'CIF_DIA': {
+        // Regra 2027: valor = máx(CIF em R$ × %, mínimo × containers) × quantidade de cobrança
+        // (1º período e seguro de transporte: 1; 2º período: dias após o 10º; seguro de armazenagem: períodos de 30 dias ou fração)
         base = cif;
-        // valor = CIF em R$ × percentual (ex.: 0,23% × R$ 100.000,00 = R$ 230,00), respeitando o mínimo quando houver
-        // o mínimo é comparado com o total calculado do período (ex.: 2º período: 6 dias × R$ 260 = R$ 1.560 > mínimo R$ 745 → cobra R$ 1.560)
         const pctAmt = cif * v;
         if (rule.type === 'periodo') qty = days >= rule.from || rule.from === 1 ? 1 : 0;
         else if (rule.type === 'diario') qty = Math.max(0, days - rule.from + 1);
         else if (rule.type === 'cada_n') qty = Math.max(1, Math.ceil(days / rule.n));
         else qty = 1;
-        const calcTot = pctAmt * qty; amt = qty ? Math.max(calcTot, minTot) : 0;
+        const unit = Math.max(pctAmt, minTot); amt = unit * qty;
+        const per = rule.type === 'diario' ? ' por dia' : rule.type === 'cada_n' ? ' por período' : '';
         const head = rule.type === 'periodo' ? `dias ${rule.from}–${rule.to}: ` : '';
-        const mult = rule.type === 'diario' ? ` × ${qty} dia(s) a partir do ${rule.from}º` : rule.type === 'cada_n' ? ` × ${qty} período(s) de ${rule.n} dias` : '';
-        txt = head + `${fmtPct(v)} × ${cifTxt()} = ${fmtBRL(pctAmt)}${mult}${mult ? ' = ' + fmtBRL(calcTot) : ''}` + (!qty ? ' → não incide' : e.min != null ? (minTot > calcTot ? ` → vale o mínimo ${fmtBRL(minTot)}` : ` (acima do mínimo ${fmtBRL(minTot)})`) : '');
+        const minPart = e.min != null ? (minTot > pctAmt ? ` → vale o mínimo ${fmtBRL(minTot)}${per} (${fmtBRL(e.min)} × ${minQty})` : ` (acima do mínimo ${fmtBRL(minTot)}${per})`) : '';
+        const mult = rule.type === 'diario' ? ` × ${qty} dia(s) após o ${rule.from - 1}º dia` : rule.type === 'cada_n' ? ` × ${qty} período(s) de ${rule.n} dias` : '';
+        txt = qty ? head + `${fmtPct(v)} × ${cifTxt()} = ${fmtBRL(pctAmt)}${per}${minPart}${mult}${mult ? ' = ' + fmtBRL(amt) : ''}` : head + 'não incide (permanência dentro do 1º período)';
         break; }
       case 'VALOR_CARGA': base = sim.ag.valor; qty = 1; amt = v * base; txt = `${fmtPct(v)} × valor da carga`; break;
-      case 'CNTR_DIA': qty = q * days; amt = v * qty; txt = `${q} × ${days} dia(s)`; break;
-      case 'PROCESSO': qty = sim.processos; amt = v * qty; txt = `${qty} processo(s)`; break;
-      case 'PALLET': qty = g && g.flags.ag ? sim.ag.pallets : sim.pallets; amt = v * qty; txt = `${qty} pallet(s)`; break;
+      case 'CNTR_DIA': qty = q * days; amt = v * qty; txt = `${fmtBRL(v)} × ${q} container(s) × ${days} dia(s)`; break;
+      case 'VEICULO_DIA': qty = veic * days; amt = v * qty; txt = `${fmtBRL(v)} × ${veic} veículo(s) × ${days} dia(s) = ${fmtBRL(amt)}`; break;
+      case 'UNICA': qty = 1; amt = v; txt = `${fmtBRL(v)} × 1 (valor único por cotação)`; break;
+      case 'PROCESSO': qty = sim.processos || 1; amt = v * qty; txt = `${fmtBRL(v)} × ${qty} processo(s)`; break;
+      case 'PALLET': qty = f.ag ? sim.ag.pallets : sim.pallets; amt = v * qty; txt = `${qty} pallet(s)`; break;
       case 'CAIXA': qty = sim.caixas; amt = v * qty; txt = `${qty} caixa(s)`; break;
       case 'POSICAO_Q': { const n = rule.src === 'bins' ? sim.ag.bins : sim.ag.pallets; qty = n * sim.ag.quinzenas; amt = v * qty; txt = `${n} posição(ões) × ${sim.ag.quinzenas} quinzena(s)`; break; }
       case 'PEDIDO': qty = sim.ag.pedidos; amt = v * qty; txt = `${qty} pedido(s)`; break;
       case 'KIT': qty = sim.ag.kits; amt = v * qty; txt = `${qty} kit(s)`; break;
-      default: { qty = q * (s.mult || 1); if (rule.type === 'cada_n') qty *= Math.max(1, Math.ceil(days / rule.n)); amt = v * qty; txt = `${fmtBRL(v)} × ${q} unidade(s)${s.mult > 1 ? ' × ' + s.mult : ''}${rule.type === 'cada_n' ? ' × ' + Math.max(1, Math.ceil(days / rule.n)) + ' período(s) de ' + rule.n + ' dias' : ''} = ${fmtBRL(amt)}`; }
+      default: { qty = q * (s.mult || 1); if (rule.type === 'cada_n') qty *= Math.max(1, Math.ceil(days / rule.n)); amt = v * qty; txt = `${fmtBRL(v)} × ${q} ${f.unit === 'VEICULO' ? 'veículo(s)' : f.unit === 'AWB' ? 'AWB(s)' : 'container(s)'}${s.mult > 1 ? ' × ' + s.mult : ''}${rule.type === 'cada_n' ? ' × ' + Math.max(1, Math.ceil(days / rule.n)) + ' período(s) de ' + rule.n + ' dias' : ''} = ${fmtBRL(amt)}`; }
     }
-    if (g && g.flags.ag && ['AG_IN','AG_COLETA','AG_VAZIO'].includes(svc.code)) { qty = q; amt = v * q; txt = `${q} container(s)`; }
-    // Taxas IMO / fora do padrão da tarifa (regra do Ivo): a linha própria "IMO" / "Fora do Padrão" da proposta vale
-    // valor calculado do serviço × taxa (taxa 1 = acréscimo igual ao valor do serviço); o serviço fica com o valor normal.
-    // Serviço de repasse não tem essas taxas.
-    if (svc.taxGroup !== 'repasse') for (const [key, on, f] of [['imo', ctx.imo, e.fImo], ['oog', ctx.oog, e.fOog]]) if (on && f != null && +f > 0) surch[key].push({ svc: svc.code, name: svc.name, category: svc.category, base: round2(amt), f: +f, add: round2(amt * +f) });
+    if (f.ag && ['AG_IN','AG_COLETA','AG_VAZIO'].includes(svc.code)) { qty = q; amt = v * q; txt = `${q} container(s)`; }
+    if (svc.taxGroup !== 'repasse' && ctx.oog && e.fOog != null && +e.fOog > 0) surch.oog.push({ svc: svc.code, name: svc.name, category: svc.category, base: round2(amt), f: +e.fOog, add: round2(amt * +e.fOog) });
     Object.assign(L, { qty, baseValue: base, amount: amt, rule: txt });
     const a = sim.adj && sim.adj[svc.code];
     if (a && isFinite(+a.value)) { L.original = amt; L.amount = +a.value; L.adjusted = a; }
-    // desconto % digitado na proposta: incide sobre o valor da linha (já ajustado, se houver) e guarda o valor antes do desconto
-    const d = sim.disc && +sim.disc[svc.code];
-    if (d > 0 && d <= 100 && L.amount != null) { L.preDisc = round2(L.amount); L.discPct = d; L.discAmt = round2(L.amount * d / 100); L.amount = L.preDisc - L.discAmt; L.rule = (L.rule || '') + ` · desconto ${String(d).replace('.', ',')}% (−${fmtBRL(L.discAmt)})`; }
+    // Desconto: o % digitado na linha tem prioridade; sem ele vale o desconto comercial nas tarifas CLIF (não incide nos repasses)
+    const dLine = sim.disc && +sim.disc[svc.code], dClif = svc.taxGroup !== 'repasse' ? +sim.descClif || 0 : 0;
+    const d = dLine > 0 ? dLine : dClif;
+    if (d > 0 && d <= 100 && L.amount != null) { L.preDisc = round2(L.amount); L.discPct = d; L.discClif = !(dLine > 0); L.discAmt = round2(L.amount * d / 100); L.amount = L.preDisc - L.discAmt; L.rule = (L.rule || '') + ` · desconto ${L.discClif ? 'CLIF ' : ''}${String(d).replace('.', ',')}% (−${fmtBRL(L.discAmt)})`; }
     lines.push(L);
   }
-  for (const [key, nm] of [['imo', 'IMO'], ['oog', 'Fora do Padrão']]) {
-    const it = surch[key]; if (!it.length) continue;
-    const amount = round2(it.reduce((t, x) => t + x.add, 0)), id = key === 'imo' ? '__IMO' : '__OOG';
-    const L = { svc: id, name: nm, category:'ADICIONAL', cls:'ESPECIAL', basis:'COND', origin:'acrescimo', taxGroup:'clif', status:'confirmado', src:'Taxas ' + nm + ' da tabela de tarifas',
+  // Adicional IMO (98195): percentual × soma dos serviços CLIF já com desconto, calculado uma única vez; não incide nos repasses
+  if (ctx.imo) {
+    const tb = sim.table || MASTER_TABLE;
+    let ie = findEntry(db, tb, 'IMO_ADIC', sim.ct, sim.regime, sim.customer) || findEntry(db, tb, 'IMO_ADIC', 'DRY', sim.regime, sim.customer) || findGlobal(db, sim, 'IMO_ADIC', 'DRY', sim.regime);
+    const rate = ie && ie.value != null ? +ie.value : null;
+    const items = rate == null ? [] : lines.filter(l => l.taxGroup !== 'repasse' && l.origin !== 'acrescimo' && l.amount != null && l.amount > 0)
+      .map(l => ({ svc: l.svc, name: l.name, category: l.category, base: round2(l.amount), f: rate, add: round2(l.amount * rate) }));
+    const baseV = round2(items.reduce((t, x) => t + x.base, 0));
+    const L = { svc:'__IMO', ref:'98195', name:'Adicional IMO – cargas químicas', category:'ADICIONAL', cls:'ESPECIAL', basis:'COND', origin:'acrescimo', taxGroup:'clif',
+      status: ie ? ie.status : 'indisponivel', src: ie ? (ie.src || 'Lista de tarifas') + ' (serviço IMO_ADIC)' : 'Cadastre a tarifa do serviço IMO_ADIC (98195) na lista de tarifas',
+      rate, qty: items.length, baseValue: baseV, amount: rate == null ? null : round2(baseV * rate),
+      rule: rate == null ? 'Tarifa não cadastrada (IMO_ADIC · 98195)' : `${fmtPct(rate)} × serviços CLIF já com desconto ${fmtBRL(baseV)} = ${fmtBRL(round2(baseV * rate))} (uma única vez)`, items };
+    const a = sim.adj && sim.adj.__IMO; if (a && isFinite(+a.value) && L.amount != null) { L.original = L.amount; L.amount = +a.value; L.adjusted = a; }
+    lines.push(L);
+  }
+  if (surch.oog.length) {
+    const it = surch.oog, amount = round2(it.reduce((t, x) => t + x.add, 0));
+    const L = { svc:'__OOG', name:'Fora do Padrão', category:'ADICIONAL', cls:'ESPECIAL', basis:'COND', origin:'acrescimo', taxGroup:'clif', status:'confirmado', src:'Taxas Fora do Padrão da tabela de tarifas',
       qty: it.length, baseValue: round2(it.reduce((t, x) => t + x.base, 0)), amount, rule: it.map(x => `${x.svc} ${fmtBRL(x.base)} × ${String(x.f).replace('.', ',')} = ${fmtBRL(x.add)}`).join(' · '), items: it };
-    const a = sim.adj && sim.adj[id]; if (a && isFinite(+a.value)) { L.original = amount; L.amount = +a.value; L.adjusted = a; }
+    const a = sim.adj && sim.adj.__OOG; if (a && isFinite(+a.value)) { L.original = amount; L.amount = +a.value; L.adjusted = a; }
     lines.push(L);
   }
-  // Cobranças condicionais
+  // Cobranças condicionais (só restou o mínimo do Armazém Geral)
   for (const cc of db.conditional) {
-    if (cc.retired) continue; // substituído pelas taxas IMO / fora do padrão da tabela de tarifas
+    if (cc.retired) continue;
     if (!ctx[cc.trigger] || (sim.condOff && sim.condOff[cc.id])) continue;
     const inBase = l => cc.base.categories.includes(l.category) || cc.base.services.includes(l.svc);
     const base = lines.filter(inBase).reduce((s, l) => s + (l.amount || 0), 0);
@@ -757,13 +872,21 @@ function calcSim(db, sim) {
     lines.push(L);
   }
   for (const l of lines) { l.taxFactor = l.taxGroup === 'repasse' ? db.settings.fPorto : db.settings.fClif; l.gross = l.amount == null ? null : round2(l.amount / l.taxFactor); if (l.amount != null) l.amount = round2(l.amount); }
-  const net = round2(lines.reduce((s, l) => s + (l.amount || 0), 0));
+  const sum = fn => round2(lines.filter(fn).reduce((s, l) => s + (l.amount || 0), 0));
+  const net = sum(() => true);
   const gross = round2(lines.reduce((s, l) => s + (l.gross || 0), 0));
   const discount = round2(lines.reduce((s, l) => s + (l.discAmt || 0), 0));
+  const totals = { clif: sum(l => l.taxGroup !== 'repasse' && l.svc !== '__IMO'), repasse: sum(l => l.taxGroup === 'repasse'), imo: sum(l => l.svc === '__IMO') };
   const blocking = lines.filter(l => l.amount == null || l.status === 'cotacao' || l.status === 'indisponivel');
+  const valid = [];
+  if (lines.some(l => P2_SVCS.includes(l.svc) && l.qty > 0) && !st.permValidada) valid.push('Permanência: validar com o Comercial a contagem de dias (entrada e saída contam) e a aplicação do percentual "ao dia" do 2º período sobre o CIF. Depois de validado, marque em Configurações.');
+  if (ctx.rodas && !st.rodasValidada) valid.push('Sobre rodas: o portfólio de referência (2026) usa 1º período de 15 dias e acréscimo de ISS; a base 2027 documenta 10 dias. Validar a regra com o Comercial e marcar em Configurações.');
+  const code = scope.length ? 'fora' : errors.length ? 'pendinfo' : blocking.length ? 'semtarifa' : valid.length ? 'validar' : 'pronta';
+  const alerts = code === 'pronta' ? ['Todas as informações obrigatórias preenchidas e tarifas aplicáveis encontradas na lista.'] : [...scope, ...errors, ...blocking.map(l => 'Tarifa não cadastrada: ' + l.name + (l.ref ? ' (' + l.ref + ')' : '') + (l.status === 'cotacao' ? ' – cotação obrigatória' : '')), ...valid];
+  const allErr = [...scope, ...errors];
   const allConf = lines.length && lines.every(l => l.status === 'confirmado');
-  const state = errors.length ? 'erro' : blocking.length ? 'parcial' : allConf ? 'confirmado' : 'estimativa';
-  return { lines, net, gross, discount, cifBRL: cif, state, blocking, errors, sel, ctx, group: g };
+  const state = allErr.length ? 'erro' : blocking.length ? 'parcial' : allConf ? 'confirmado' : 'estimativa';
+  return { lines, net, gross, discount, totals, cifBRL: cif, state, status: { code, label: STATUS2027[code][0], tone: STATUS2027[code][1] }, alerts, validations: valid, blocking, errors: allErr, sel, ctx, group: g };
 }
 
 // Comparativo: mesma simulação e mesma seleção calculadas em outra tabela.
@@ -845,6 +968,11 @@ if (db.v === 8) { // v9: tarifas por serviço numa lista única (TARIFAS). As ta
   db.v = 9; db.audit.unshift({ id:'A-MIG9', at:new Date().toISOString(), user:'Sistema', action:'Tarifas reorganizadas por serviço', target: MASTER_TABLE, detail: log.join(' | ') || 'nenhuma tarifa a migrar' });
   lsSet(LS.db, db);
 }
+if (db.v === 9) { // v10: regras do Simulador CLIF 2027 (planilha SIMULADOR VERSÃO BETA 2027)
+  const log = applyRegras2027(db); migrateCategories(db); db.v = 10;
+  db.audit.unshift({ id:'A-MIG10', at:new Date().toISOString(), user:'Sistema', action:'Regras 2027 aplicadas', target:'Serviços e agrupamentos', detail: log.join(' | ') || 'sem alterações' });
+  lsSet(LS.db, db);
+}
 if (!db.tables.some(t => t.id === MASTER_TABLE)) { db.tables.unshift(masterTable()); lsSet(LS.db, db); }
 // CATEGORIES (lista usada nos filtros e cadastros) acompanha o cadastro db.categories
 function syncCats() { CATEGORIES.splice(0, CATEGORIES.length, ...db.categories.filter(c => c.active !== false).map(c => c.name)); }
@@ -852,7 +980,7 @@ syncCats();
 const catName = id => (db.categories.find(c => c.id === id) || {}).name || id;
 const catColor = name => (db.categories.find(c => c.name === name) || {}).color || (name === 'ADICIONAL' ? '#C62828' : '#6B7280');
 let sim = Object.assign(clone(DEFAULT_SIM), lsGet(LS.sim) || {});
-sim.table = MASTER_TABLE; sim.peacao = false; // campo retirado da tela (pedido do Ivo); não pode ficar ligado sem aparecer // v9: a simulação sempre busca na lista de tarifas por serviço
+sim.table = MASTER_TABLE; // v9: a simulação sempre busca na lista de tarifas por serviço (v10: peação volta à tela pelas regras 2027)
 let ui = Object.assign({ page:'simulador', collapsed: window.innerWidth < 760, theme:null, tableId:'', groupId:'G-DMEC', linkGroup:'', linkSvc:'', cmpDim:'tabelas', cmpPick:null }, lsGet(LS.ui) || {});
 if (window.innerWidth < 760) ui.collapsed = true;
 function persist() { lsSet(LS.db, db); lsSet(LS.sim, sim); lsSet(LS.ui, ui); }
@@ -867,11 +995,17 @@ const userName = () => 'Usuário local · ' + ROLES[db.settings.role];
 
 // Pendências de validação exibidas no painel e nas configurações.
 const OPEN_QUESTIONS = [
+  ['Contagem de dias', 'Regras 2027: permanência = saída − entrada + 1 (entrada e saída contam); 1º período = 10 dias; 2º período = dias excedentes. Validar com o Comercial (Configurações).'],
+  ['2º período', 'Percentual "ao dia" aplicado sobre o CIF por dia, com mínimo por container/dia (cód. 1011/1013). Confirmar com o Comercial.'],
+  ['Sobre rodas', 'Portfólio 2026 usa 1º período de 15 dias e acréscimo de ISS; a base 2027 documenta 10 dias. Quantidade = veículos × dias. Validar.'],
+  ['Quantidades', 'Processo = 1 por cotação; desova/estufagem (movimento) = 1 por container; peação = 1 por cotação.'],
+  ['Peação', 'Peação (10114) sem valor na base 2027: com peação a cotação fica "Tarifa não cadastrada". Retirada de material de peação (10082) não entra automaticamente.'],
+  ['Excesso', 'Cargas com excesso (fora de padrão) e carga aérea não são calculadas na versão 1.0 da planilha 2027: status "Operação fora do escopo".'],
   ['AG', 'Significado de "AG": tratado como Armazém Geral (PRIME). Não é aplicado como serviço genérico.'],
   ['N/A', 'Classificação "N/A" interpretada como "não se aplica" (serviços de exportação/mudança); não gera cobrança.'],
   ['Mecanizada', 'A imagem do agrupamento "Desova mecanizada" lista desova/estufagem manual. Usamos os serviços mecanizados.'],
   ['Reefer', 'Reefer usa a tarifa Dry quando não houver tarifa própria.'],
-  ['IMO', 'Base do adicional IMO: só movimentação (texto da base) ou todos os serviços CLIF (como nas abas). Configurável em Clientes e regras.'],
+  ['IMO', 'Regras 2027: adicional IMO (98195) = percentual × total dos serviços CLIF já com desconto, uma única vez; não incide nos repasses.'],
   ['Obrigatórios', 'Marcados como obrigatórios: 1º período de armazenagem de cada agrupamento (adotado, a validar).'],
   ['Concorrentes', 'Escala dos percentuais de Portonave/Itapoá presumida (0,687 → 0,687%).'],
   ['Impostos', 'Fatores 0,97 (CLIF) e 0,8775 (repasse porto) adotados das planilhas; confirmar com o fiscal.'],
@@ -945,12 +1079,14 @@ function condText(cond) {
   if (cond.oog === true) p.push('com excesso'); if (cond.oog === false) p.push('sem excesso');
   if (cond.peacao) p.push('com peação');
   if (cond.imo === true) p.push('carga IMO');
+  if (cond.desova) p.push('com desova (manual ou mecanizada)');
+  if (cond.rodas) p.push('sobre rodas');
   return 'Somente ' + p.join(', ');
 }
 const COND_PRESETS = {
   '':null, 'DTC':{ regime:'DTC' }, 'DTA':{ regime:'DTA' }, 'std_DTC':{ regime:'DTC', equip:'std' }, 'std_DTA':{ regime:'DTA', equip:'std' },
   'flat_sem':{ equip:'flat', oog:false }, 'flat_com':{ equip:'flat', oog:true }, 'DTC_sem':{ regime:'DTC', oog:false }, 'DTA_sem':{ regime:'DTA', oog:false },
-  'sem':{ oog:false }, 'com':{ oog:true }, 'peacao':{ peacao:true },
+  'sem':{ oog:false }, 'com':{ oog:true }, 'peacao':{ peacao:true }, 'desova':{ desova:true }, 'rodas':{ rodas:true }, 'std':{ equip:'std' }, 'flat':{ equip:'flat' },
 };
 const condKey = c => { const j = JSON.stringify(c || null); return Object.keys(COND_PRESETS).find(k => JSON.stringify(COND_PRESETS[k]) === j) ?? 'custom'; };
 
@@ -1127,12 +1263,14 @@ function simSummaryText(r, s = sim) {
   const t = tblBy(s.table), L = [];
   L.push('Simulação CLIF – ' + new Date().toLocaleDateString('pt-BR'));
   L.push('Cliente: ' + entName(s.customer) + ' | Tabela: ' + tblLabel(t) + ' | Operação: ' + grpLabel(s.group));
-  L.push('Qtd: ' + s.qty + ' | Tipo: ' + (ctBy(s.ct) || {}).name + ' | Dias: ' + s.days + ' | CIF em R$: ' + brl(r.cifBRL));
+  L.push('Qtd: ' + s.qty + ' | Tipo: ' + (ctBy(s.ct) || {}).name + ' | Regime: ' + s.regime + ' | Dias: ' + s.days + ' | CIF em R$: ' + brl(r.cifBRL) + (s.imo ? ' | IMO' : '') + (s.peacao ? ' | Peação' : '') + (s.rodas ? ' | Sobre rodas: ' + (s.veiculos || 0) + ' veículo(s)' : '') + (+s.descClif ? ' | Desconto CLIF ' + String(s.descClif).replace('.', ',') + '%' : ''));
   L.push('');
   for (const l of r.lines) L.push(`${l.name}: ${l.amount == null ? (STATUS[l.status] || 'sem tarifa') : brl(l.amount)}${l.adjusted ? ' (ajustado; original ' + brl(l.original) + ')' : ''}${l.discPct ? ' (desconto ' + String(l.discPct).replace('.', ',') + '% sobre ' + brl(l.preDisc) + ')' : ''}`);
-  L.push(''); if (r.discount) L.push('Descontos aplicados: −' + brl(r.discount)); L.push('Total sem impostos: ' + brl(r.net)); L.push('Total com impostos: ' + brl(r.gross)); L.push('Situação: ' + STATE_TXT[r.state][0]);
-  if (r.blocking.length) L.push('Itens bloqueantes: ' + r.blocking.map(l => l.name).join('; '));
-  L.push('Valores adotados das planilhas de 2026, sujeitos a validação comercial.');
+  L.push(''); if (r.discount) L.push('Descontos aplicados: −' + brl(r.discount));
+  L.push('Serviços CLIF: ' + brl(r.totals.clif)); if (r.totals.repasse) L.push('Repasses portuários (DTC): ' + brl(r.totals.repasse)); if (r.totals.imo) L.push('Adicional IMO: ' + brl(r.totals.imo));
+  L.push('Total sem impostos: ' + brl(r.net)); L.push('Status da cotação: ' + r.status.label);
+  if (r.status.code !== 'pronta') L.push('Alertas: ' + r.alerts.join(' | '));
+  L.push('Estimativa comercial sem impostos, pelas regras do Simulador CLIF 2027. Valores sujeitos à variação cambial (CIF) e às regras comerciais vigentes de contagem de permanência.');
   return L.join('\n');
 }
 
@@ -1248,7 +1386,7 @@ function acrHTML(r) {
   const out = [];
   for (const [key, id, nm] of [['imo', '__IMO', 'IMO'], ['oog', '__OOG', 'Fora do Padrão']]) {
     if (!r.ctx[key]) continue; const l = r.lines.find(x => x.svc === id);
-    out.push(l ? `<div class="svc mand"><span style="width:18px;flex:none"></span><span class="nm"><b>${esc(nm)}</b> <span class="badge warn">acréscimo</span><span class="small">${esc(l.items.map(x => x.svc + ' × ' + String(x.f).replace('.', ',')).join(' · '))}</span></span><span class="disc"></span><span class="amt">${brl(l.amount)}${l.adjusted ? ' <span class="badge warn">ajustado</span>' : ''}</span></div>`
+    out.push(l ? `<div class="svc mand"><span style="width:18px;flex:none"></span><span class="nm"><b>${esc(l.name || nm)}</b> <span class="badge warn">acréscimo</span><span class="small">${esc(key === 'imo' ? (l.ref ? l.ref + ' · ' : '') + l.rule : l.items.map(x => x.svc + ' × ' + String(x.f).replace('.', ',')).join(' · '))}</span></span><span class="disc"></span><span class="amt">${l.amount == null ? '<span class="badge neg">Tarifa não cadastrada</span>' : brl(l.amount)}${l.adjusted ? ' <span class="badge warn">ajustado</span>' : ''}</span></div>`
       : `<div class="muted small" style="padding:4px 10px">${esc(nm)} marcado, mas nenhum serviço da proposta tem taxa ${esc(nm)} cadastrada na tabela de tarifas.</div>`);
   }
   return out.length ? `<div class="catband" style="--cc:var(--warn)">${ic('warn')}Acréscimos</div>${out.join('')}` : '';
@@ -1265,14 +1403,17 @@ const ruleBtn = (code, name) => `<button type="button" class="rulebtn" data-act=
 function periodRuleTxt(rule) {
   if (!rule || rule.type === 'simples') return '';
   if (rule.type === 'periodo') return `Período de armazenagem: dias ${rule.from} a ${rule.to}. Cobra uma vez quando a armazenagem chega ao ${rule.from}º dia${rule.from === 1 ? ' (sempre cobra)' : ''}.`;
-  if (rule.type === 'diario') return `Cobrança diária a partir do ${rule.from}º dia: multiplica pelo número de dias contados desse dia em diante.`;
+  if (rule.type === 'diario') return `Cobrança diária após o ${rule.from - 1}º dia: multiplica pelo número de dias excedentes (permanência = saída − entrada + 1). O mínimo vale por container e por dia.`;
   if (rule.type === 'cada_n') return `Cobra a cada ${rule.n} dias: multiplica pelo número de períodos de ${rule.n} dias (arredondado para cima, mínimo 1).`;
   return '';
 }
 function basisRuleTxt(sv) {
   const qlbl = { CONTAINER:'quantidade de containers', VEICULO:'quantidade de veículos', AWB:'quantidade de AWBs' };
   switch (sv.basis) {
-    case 'CIF': case 'CIF_DIA': return 'Percentual da tarifa × valor CIF em R$. Se o CIF foi informado por unidade, usa CIF da unidade × quantidade. Moeda estrangeira é convertida pelo câmbio informado.';
+    case 'CIF': case 'CIF_DIA': return 'Maior valor entre (percentual da tarifa × valor CIF em R$) e (mínimo da tarifa × containers), multiplicado pela quantidade de cobrança do período. Moeda estrangeira é convertida pela cotação informada.';
+    case 'VEICULO_DIA': return 'Tarifa × quantidade de veículos × dias de permanência.';
+    case 'UNICA': return 'Tarifa cobrada uma vez por cotação (quantidade 1).';
+    case 'SOBRE_CLIF': return 'Percentual × soma dos serviços CLIF já com desconto, cobrado uma única vez e mostrado em linha própria. Não incide nos repasses do porto.';
     case 'VALOR_CARGA': return 'Percentual da tarifa × valor da carga informado.';
     case 'CNTR_DIA': return 'Tarifa × quantidade de containers × dias de armazenagem.';
     case 'PROCESSO': return 'Tarifa × número de processos.';
@@ -1293,9 +1434,10 @@ function ruleDlg(code) {
   const steps = noCharge ? [`Não gera cobrança (${esc(CLASSES[sv.cls])}).`] : [
     esc(basisRuleTxt(sv)),
     periodRuleTxt(sv.rule) && esc(periodRuleTxt(sv.rule)),
-    'Mínimo: se a tarifa tem valor mínimo, vale o maior entre o valor calculado e o mínimo × base do mínimo (por container, por CI/DUE ou por processo).',
-    rep ? '' : 'IMO e fora do padrão: se a simulação marca a opção e a tarifa tem a taxa, gera uma linha de acréscimo à parte (valor do serviço × taxa). O serviço mantém o valor normal.',
-    'Ajuste manual (com justificativa), quando houver, substitui o valor calculado. Depois aplica o desconto % digitado na proposta.',
+    'Mínimo: funciona como piso, sem somar com o percentual: vale o maior entre o valor calculado e o mínimo × containers (ou a base do mínimo cadastrada).',
+    sv.ref ? 'Código tarifário 2027: ' + esc(sv.ref) + '.' : '',
+    rep ? 'Repasse do porto: entra só em DTC, sem desconto CLIF e sem adicional IMO.' : 'IMO: com carga IMO, o adicional 98195 (percentual × total dos serviços CLIF já com desconto) entra uma única vez numa linha própria. O serviço mantém o valor normal.',
+    'Ajuste manual (com justificativa), quando houver, substitui o valor calculado. Depois aplica o desconto: o % digitado na linha ou, sem ele, o desconto nas tarifas CLIF.',
     `Valor com impostos = valor sem impostos ÷ ${num(+f, 4)} (fator ${rep ? 'de repasse do porto' : 'CLIF'}, em Configurações).`,
   ].filter(Boolean);
   const lookup = 'A tarifa vem da lista de tarifas por serviço, nesta ordem: tarifa do cliente com container e regime › do cliente com container › geral com regime › geral. Operações sem container usam a tarifa Dry. Se não houver valor, usa a tabela que vale para todos os agrupamentos.';
@@ -1344,7 +1486,7 @@ const tcase = x => String(x).toLocaleLowerCase('pt-BR').replace(/^./, m => m.toL
 // % de desconto sobre o total sem impostos antes dos descontos
 const pctDisc = r => { const base = r.net + (r.discount || 0); return (base > 0 ? num((r.discount || 0) / base * 100, 2) : '0,00') + '%'; };
 // Campos do resumo que o usuário pode exibir ou ocultar (preferência guardada no navegador)
-const SUM_FIELDS = [['disc','Descontos (R$ e %)'],['acr','Total IMO e Fora do Padrão'],['gross','Valor com impostos'],['cat','Tabela por categoria'],['cif','CIF em R$ e câmbio']];
+const SUM_FIELDS = [['disc','Descontos (R$ e %)'],['acr','Total IMO'],['gross','Valor com impostos'],['cat','Tabela por categoria'],['cif','CIF em R$ e câmbio']];
 const sumShow = k => !(ui.sumHide && ui.sumHide[k]);
 const sumCfgHTML = () => `<details class="cols sumcfg"><summary class="iconbtn" title="Escolher campos do resumo" aria-label="Escolher campos do resumo">${ic('tune')}</summary><div class="menu"><div class="lbl" style="margin-bottom:4px">Exibir no resumo</div>${SUM_FIELDS.map(([k, l]) => `<label class="chk"><input type="checkbox" data-act-change="sumField" data-k="${k}" ${sumShow(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div></details>`;
 ACT_CHANGE.sumField = el => { ui.sumHide = ui.sumHide || {}; if (el.checked) delete ui.sumHide[el.dataset.k]; else ui.sumHide[el.dataset.k] = 1; lsSet(LS.ui, ui);
@@ -1363,14 +1505,16 @@ function simSummaryHTML(r) {
   return `<div class="card sumcard fcard ${isFold('c:sum') ? 'folded' : ''}" data-fold="c:sum">
     <h2><span class="hic">${ic('receipt')}</span>Resumo da proposta<span class="sp"></span>${sumCfgHTML()}${foldBtn('c:sum', 'detalhes do resumo')}</h2><div class="muted small" style="margin:-8px 0 8px 40px">${esc(tblLabel(t))}</div>
     ${r.errors.map(e => `<div class="alert neg">${ic('warn')}<span>${esc(e)}</span></div>`).join('')}
-    <div class="hero"><div class="hl">Total sem impostos <span class="hst">${stateBadge(r.state)}</span></div><div class="hv">${brl(r.net)}</div></div>
+    <div class="hero"><div class="hl">Total sem impostos <span class="hst"><span class="badge ${r.status.tone}">${esc(r.status.label)}</span></span></div><div class="hv">${brl(r.net)}</div></div>
+    ${(al => r.status.code === 'pronta' || !al.length ? '' : `<div class="alert ${r.status.tone === 'neg' ? 'neg' : 'warn'}">${ic('warn')}<span>${al.map(esc).join('<br>')}</span></div>`)(r.alerts.filter(a => !r.errors.includes(a)))}
+    <div style="margin:8px 0 4px">${[['Serviços CLIF' + (r.discount ? ' (com desconto)' : ''), r.totals.clif], ['Repasses portuários', r.totals.repasse], ['Adicional IMO', r.totals.imo]].filter(([, v], i) => i === 0 || v).map(([k, v]) => `<div class="kv"><span class="muted">${esc(k)}</span><span>${brl(v)}</span></div>`).join('')}</div>
     ${sumShow('disc') ? `<div class="discrow"><span class="lbl">Descontos</span><span class="dv">${r.discount ? '−' + brl(r.discount) : brl(0)}</span><span class="dp">${pctDisc(r)}</span></div>` : ''}
     <div class="cbody">${(hasAcr && sumShow('acr')) || sumShow('gross') ? `<div class="subtot">
-      ${hasAcr && sumShow('acr') ? `<div><div class="lbl">Total IMO</div><div class="sv">${brl(round2(totImo))}</div></div><div><div class="lbl">Total Fora do Padrão</div><div class="sv">${brl(round2(totOog))}</div></div>` : ''}
+      ${hasAcr && sumShow('acr') ? `<div><div class="lbl">Total IMO</div><div class="sv">${brl(round2(totImo))}</div></div>${totOog ? `<div><div class="lbl">Total Fora do Padrão</div><div class="sv">${brl(round2(totOog))}</div></div>` : ''}` : ''}
       ${sumShow('gross') ? `<div class="full muted small">Com impostos: <b>${brl(r.gross)}</b> · fatores ${num(db.settings.fClif, 4)} (CLIF) e ${num(db.settings.fPorto, 4)} (repasse)</div>` : ''}
     </div>` : ''}
     ${r.discount && sumShow('disc') ? `<div class="kv"><span class="muted">Total antes dos descontos</span><span>${brl(round2(r.net + r.discount))}</span></div>` : ''}
-    ${Object.keys(cats).length && sumShow('cat') ? `<div style="overflow-x:auto;margin-top:12px"><table class="sumcat"><thead><tr><th>Categoria</th><th>Serviços</th>${hasAcr ? '<th>IMO</th><th>Fora do Padrão</th>' : ''}</tr></thead><tbody>${Object.entries(cats).map(([c, x]) => `<tr><td><span class="dot" style="background:${catColor(c)}"></span><span style="color:${catColor(c)}">${esc(tcase(c))}</span></td><td>${brl(round2(x.v))}</td>${hasAcr ? `<td>${x.imo ? brl(round2(x.imo)) : '—'}</td><td>${x.oog ? brl(round2(x.oog)) : '—'}</td>` : ''}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${brl(round2(Object.values(cats).reduce((t, x) => t + x.v, 0)))}</td>${hasAcr ? `<td>${brl(round2(totImo))}</td><td>${brl(round2(totOog))}</td>` : ''}</tr></tfoot></table></div>` : ''}
+    ${Object.keys(cats).length && sumShow('cat') ? `<div style="overflow-x:auto;margin-top:12px"><table class="sumcat"><thead><tr><th>Categoria</th><th>Serviços</th>${hasAcr ? '<th>IMO</th>' + (totOog ? '<th>Fora do Padrão</th>' : '') : ''}</tr></thead><tbody>${Object.entries(cats).map(([c, x]) => `<tr><td><span class="dot" style="background:${catColor(c)}"></span><span style="color:${catColor(c)}">${esc(tcase(c))}</span></td><td>${brl(round2(x.v))}</td>${hasAcr ? `<td>${x.imo ? brl(round2(x.imo)) : '—'}</td>${totOog ? `<td>${x.oog ? brl(round2(x.oog)) : '—'}</td>` : ''}` : ''}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${brl(round2(Object.values(cats).reduce((t, x) => t + x.v, 0)))}</td>${hasAcr ? `<td>${brl(round2(totImo))}</td>${totOog ? `<td>${brl(round2(totOog))}</td>` : ''}` : ''}</tr></tfoot></table></div>` : ''}
     ${sumShow('cif') ? `<div style="margin-top:8px"><div class="kv"><span class="muted">CIF em R$</span><span>${brl(r.cifBRL)}</span></div><div class="kv"><span class="muted">Câmbio</span><span>${esc(fxTxt)}</span></div></div>` : ''}
     </div>
     ${scen ? `<div class="alert info">${ic('layers')}<span>Editando o cenário <b>${esc(scen.name)}</b>. As tarifas oficiais não são alteradas.</span></div>` : ''}
@@ -1433,7 +1577,13 @@ PAGES.simulador = { title:'Simulador / Proposta', sub:'Monte a proposta a partir
         <div class="fnote">${sim.cifMode === 'porUnidade' ? 'CIF de cada unidade: o sistema multiplica pela quantidade antes de aplicar o %.' : 'CIF do processo inteiro: o % incide uma vez sobre o valor.'} Serviços em R$ por container são sempre valor × quantidade.</div>
         <div class="fflags">
           <label class="pill"><input type="checkbox" ${S('imo')} ${sim.imo || f.imo ? 'checked' : ''} ${f.imo ? 'disabled' : ''}> Carga IMO${f.imo ? ' (da operação)' : ''}</label>
-          <label class="pill"><input type="checkbox" ${S('oog')} ${sim.oog || f.oog ? 'checked' : ''} ${f.oog ? 'disabled' : ''}> Fora de padrão / excesso${f.oog ? ' (da operação)' : ''}</label></div>`}
+          ${isCntr ? `<label class="pill"><input type="checkbox" ${S('peacao')} ${sim.peacao ? 'checked' : ''}> Peação</label>
+          <label class="pill"><input type="checkbox" ${S('rodas', 1)} ${sim.rodas ? 'checked' : ''}> Sobre rodas</label>` : ''}
+          <label class="pill" title="Na versão 1.0 das regras 2027, carga com excesso não é calculada"><input type="checkbox" ${S('oog')} ${sim.oog || f.oog ? 'checked' : ''} ${f.oog ? 'disabled' : ''}> Excesso (fora de padrão)${f.oog ? ' (da operação)' : ''}</label></div>
+        <div class="fgrid" style="margin-top:10px">
+          ${isCntr && sim.rodas ? `<div class="f"><label for="s-vc">Veículos (sobre rodas)</label><input id="s-vc" type="number" min="1" step="1" value="${sim.veiculos || ''}" data-num ${S('veiculos')}></div>` : ''}
+          <div class="f w2"><label for="s-dc" title="Aplica-se só aos serviços CLIF (não aos repasses do porto). O desconto digitado numa linha tem prioridade.">Desconto nas tarifas CLIF (%)</label><input id="s-dc" type="number" min="0" max="100" step="0.01" value="${sim.descClif || ''}" placeholder="0" data-num ${S('descClif')}></div>
+        </div>`}
       </div></div>
       <div class="card fcard ${isFold('c:svcs') ? 'folded' : ''}" data-fold="c:svcs"><h2><span class="hic">${ic('doc')}</span>Serviços da proposta<span class="foldsum">${r.sel ? r.sel.filter(x => x.selected).length : 0} serviço(s) · ${brl(r.net)}</span><span class="sp"></span>${g.name ? `<span class="chipg">${esc(g.name)}</span>` : ''}<span class="fallbtns"><button class="btn sm" data-act="simFoldAll" data-v="1" title="Minimizar todas as categorias">Recolher grupos</button><button class="btn sm" data-act="simFoldAll" data-v="0" title="Expandir todas as categorias">Expandir</button></span>${foldBtn('c:svcs', 'Serviços da proposta')}</h2><div class="cbody"><div id="sim-svcs">${simServicesHTML(r)}</div></div></div>
     </div>
@@ -1738,7 +1888,7 @@ PAGES.tabelas = { title:'Tarifas', sub:'Uma lista por serviço; cliente, contain
           return `<span style="display:inline-flex;align-items:center;gap:4px"><select style="min-width:0;width:70px" data-act-change="entReg" data-key="${esc(r.key)}" ${edit ? '' : 'disabled'} aria-label="Regime"><option value="" ${r.reg ? '' : 'selected'}>Todos</option><option value="DTA" ${r.reg === 'DTA' ? 'selected' : ''}>DTA</option><option value="DTC" ${r.reg === 'DTC' ? 'selected' : ''}>DTC</option></select>${edit && other && !hasOther ? `<button class="btn sm" style="min-height:26px;padding:0 6px;white-space:nowrap;font-size:12px" data-act="entAddReg" data-key="${esc(r.key)}" title="Cria a linha do outro regime para este serviço">+ ${other}</button>` : ''}</span>`; } },
         { k:'value', label:'Valor', sort:false, html: r => `<span style="display:inline-flex;align-items:center;gap:3px"><span class="muted small" style="width:16px;text-align:right">${r.pctUnit ? '' : 'R$'}</span><input type="text" inputmode="decimal" style="width:72px" value="${esc(toDisp(r.pctUnit, r.value))}" data-tdraft="${esc(r.key)}" data-f="value" data-pct="${r.pctUnit ? 1 : ''}" ${edit ? '' : 'disabled'} aria-label="Valor de ${esc(r.name)}"><span class="muted small">${r.pctUnit ? '%' : ''}</span></span>` },
         { k:'min', label:'Mínimo R$', sort:false, html: r => `<input type="text" inputmode="decimal" style="width:64px" value="${esc(toDisp(false, r.min))}" data-tdraft="${esc(r.key)}" data-f="min" ${edit ? '' : 'disabled'} aria-label="Mínimo">` },
-        ...[['fImo', 'IMO ×', 'Taxa IMO: linha IMO = valor do serviço × taxa'], ['fOog', 'Fora pad. ×', 'Taxa fora do padrão: linha Fora do Padrão = valor do serviço × taxa']].map(([f, lbl, full]) => ({ k: f, label: lbl, title: full, sort:false, html: r => r.isRep ? '<span class="muted small" title="Serviço de repasse não tem taxa IMO nem fora do padrão">repasse</span>' : `<input type="text" inputmode="decimal" style="width:56px" placeholder="—" value="${esc(toDisp(false, r[f]))}" data-tdraft="${esc(r.key)}" data-f="${f}" ${edit ? '' : 'disabled'} aria-label="${full}" title="${full}">` })),
+        ...[['fOog', 'Fora pad. ×', 'Taxa fora do padrão: linha Fora do Padrão = valor do serviço × taxa']].map(([f, lbl, full]) => ({ k: f, label: lbl, title: full, sort:false, html: r => r.isRep ? '<span class="muted small" title="Serviço de repasse não tem taxa IMO nem fora do padrão">repasse</span>' : `<input type="text" inputmode="decimal" style="width:56px" placeholder="—" value="${esc(toDisp(false, r[f]))}" data-tdraft="${esc(r.key)}" data-f="${f}" ${edit ? '' : 'disabled'} aria-label="${full}" title="${full}">` })),
         { k:'minBasis', label:'Base do mínimo', hide:true, sort:false, html: r => `<select data-tdraft="${esc(r.key)}" data-f="minBasis" ${edit ? '' : 'disabled'} aria-label="Base do mínimo"><option value="">—</option>${Object.entries(MIN_BASES).map(([k, l]) => `<option value="${k}" ${r.minBasis === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` },
         { k:'status', label:'Status', sort:false, html: r => `<select style="min-width:0;width:104px" data-tdraft="${esc(r.key)}" data-f="status" ${edit ? '' : 'disabled'} aria-label="Status">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` } ] })}
     ${conds.length ? `<div class="card" style="margin-top:16px"><h2>Adicionais desta tabela</h2><p class="muted small" style="margin-top:0">Em branco usa o valor padrão.</p>
@@ -1878,7 +2028,7 @@ ACT.entEdit = el => { const t = tblBy(ui.tableId); const k = el.dataset.key; con
     <div class="f"><label>Valor ${pu ? '(%)' : '(R$)'}</label><input type="text" inputmode="decimal" name="value" value="${esc(toDisp(pu, e.value))}"></div>
     <div class="f"><label>Mínimo (R$)</label><input type="text" inputmode="decimal" name="min" value="${esc(toDisp(false, e.min))}"></div>
     <div class="f"><label>Base do mínimo</label><select name="mb"><option value="">—</option>${Object.entries(MIN_BASES).map(([v, l]) => `<option value="${v}" ${e.minBasis === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    ${sv.taxGroup === 'repasse' ? '<div class="f"><label>Taxas IMO / fora do padrão</label><span class="hint">Serviço de repasse: não tem essas taxas.</span></div>' : `<div class="f"><label>Taxa IMO (×)</label><input type="text" inputmode="decimal" name="fImo" placeholder="—" value="${esc(toDisp(false, e.fImo))}"></div><div class="f"><label>Taxa fora do padrão (×)</label><input type="text" inputmode="decimal" name="fOog" placeholder="—" value="${esc(toDisp(false, e.fOog))}"></div>`}
+    ${sv.taxGroup === 'repasse' ? '<div class="f"><label>Taxas IMO / fora do padrão</label><span class="hint">Serviço de repasse: não tem essas taxas.</span></div>' : `<input type="hidden" name="fImo" value="${esc(toDisp(false, e.fImo))}"><div class="f"><label>Taxa fora do padrão (×)</label><input type="text" inputmode="decimal" name="fOog" placeholder="—" value="${esc(toDisp(false, e.fOog))}"></div>`}
     <div class="f"><label>Regime</label><select name="reg"><option value="">— (todos)</option>${['DTA','DTC'].map(x => `<option ${e.reg === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="f"><label>Status</label><select name="status">${Object.entries(STATUS).map(([v, l]) => `<option value="${v}" ${e.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>`,
     actions:[{ label:'Cancelar' }, { label:'Salvar', primary:true, fn: b => {
@@ -2508,6 +2658,10 @@ PAGES.config = { title:'Configurações', sub:'Impostos, câmbio, tipos de conta
         <div class="f"><label>Fator serviços CLIF</label><input type="text" inputmode="decimal" value="${s.fClif}" data-act-change="setNum" data-k="fClif" ${ro}><span class="hint">Valor com impostos = sem impostos ÷ fator</span></div>
         <div class="f"><label>Fator repasse Porto Itapoá</label><input type="text" inputmode="decimal" value="${s.fPorto}" data-act-change="setNum" data-k="fPorto" ${ro}></div>
         <div class="f"><label>Arredondamento</label><input type="text" value="2 casas, por linha (meio para cima)" disabled></div></div></div>
+      <div class="card"><h2>Regras 2027: validações do Comercial</h2>
+        <p class="muted small" style="margin-top:0">Enquanto não forem validadas, as cotações com 2º período ou sobre rodas ficam com o status "Regra operacional a validar".</p>
+        <label class="chk"><input type="checkbox" data-act-change="setFlag" data-k="permValidada" ${s.permValidada ? 'checked' : ''} ${ro}> Contagem de dias (saída − entrada + 1) e 2º período "ao dia" sobre o CIF validados</label>
+        <label class="chk"><input type="checkbox" data-act-change="setFlag" data-k="rodasValidada" ${s.rodasValidada ? 'checked' : ''} ${ro}> Regra de sobre rodas (10 dias, veículos × dias, sem ISS) validada</label></div>
       <div class="card"><h2>Conversão do CIF</h2>
         <div class="row"><label class="chk"><input type="radio" name="fxc" value="BRL_POR_ESTRANGEIRA" data-act-change="fxConv" ${s.fxConvention === 'BRL_POR_ESTRANGEIRA' ? 'checked' : ''} ${ro}> R$ por 1 unidade estrangeira (ex.: 1 USD = R$ 5,00)</label>
         <label class="chk"><input type="radio" name="fxc" value="ESTRANGEIRA_POR_BRL" data-act-change="fxConv" ${s.fxConvention !== 'BRL_POR_ESTRANGEIRA' ? 'checked' : ''} ${ro}> Unidade estrangeira por R$ 1 (ex.: R$ 1 = 0,20 USD)</label></div>
@@ -2529,6 +2683,7 @@ PAGES.config = { title:'Configurações', sub:'Impostos, câmbio, tipos de conta
     <div class="card" style="margin-top:16px"><h2>Dados do protótipo</h2><p class="muted small" style="margin-top:0">Os dados ficam no armazenamento deste navegador. Nada é apagado automaticamente.</p>
       <div class="actions"><button class="btn" data-act="exportJSON">${ic('copy')} Copiar dados (JSON)</button>${edit ? `<button class="btn dan" data-act="resetDB">Restaurar dados iniciais…</button>` : ''}</div></div>`;
   } };
+ACT_CHANGE.setFlag = el => { db.settings[el.dataset.k] = el.checked; audit('Configuração', el.dataset.k, el.checked ? 'validada' : 'não validada'); persist(); toast('Configuração salva.'); };
 ACT_CHANGE.setNum = el => { const v = numOrNull(el.value); if (v == null || isNaN(v) || v <= 0 || v > 1) { toast('Informe um fator entre 0 e 1.'); el.value = db.settings[el.dataset.k]; return; } const old = db.settings[el.dataset.k]; db.settings[el.dataset.k] = v; audit('Configuração', el.dataset.k, old + ' → ' + v); persist(); toast('Fator atualizado.'); };
 ACT_CHANGE.fxConv = el => { const old = db.settings.fxConvention; db.settings.fxConvention = el.value; audit('Convenção de câmbio', 'Configurações', old + ' → ' + el.value); persist(); toast('Convenção de câmbio atualizada. Revise o câmbio das simulações.'); };
 ACT_CHANGE.ctFallback = el => { const c = ctBy(el.dataset.id); c.fallback = el.value || null; audit('Tipo de container', c.id, 'fallback=' + (c.fallback || '—')); persist(); };
