@@ -1,0 +1,17 @@
+{
+  "name": "clif-api",
+  "version": "1.0.0",
+  "description": "API de dados compartilhados do Simulador CLIF",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}
