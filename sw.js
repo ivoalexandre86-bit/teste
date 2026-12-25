@@ -1,6 +1,6 @@
 /* Simulador CLIF - service worker. Rede primeiro: com internet sempre carrega a versão publicada mais recente;
    sem internet usa a última cópia salva. Os dados do usuário ficam no localStorage e não passam por aqui. */
-const VERSION = '20261222175424';
+const VERSION = '20261225191500';
 const CACHE = 'clif-' + VERSION;
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/apple-touch-icon.png', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'];
