@@ -697,7 +697,7 @@ function seedDB(withReference = false, empty = false) { // empty: sem tarifas 20
   const G = (id, name, op, members, flags = {}, note = '') => ({ id, name, op, table:null, members, flags, active:true, note });
   const groups = [
     G('G-DMAN','DESOVA MANUAL','Importação com desova manual',cntrBase('man'),{},'Baseado na imagem de agrupamento; linhas repetidas consolidadas.'),
-    G('G-DMEC','DESOVA MECANIZADA','Importação com desova mecanizada',cntrBase('mec'),{},'A imagem lista desova/estufagem MANUAL neste grupo; usado MECANIZADA (confirmar).'),
+    G('G-DMEC','DESOVA MECANIZADA','Importação com desova mecanizada',cntrBase('mec'),{}),
     G('G-SEM','SEM DESOVA / PRÉ-STACKING','Importação sem desova',cntrBase(null)),
     G('G-ENT','ENTREPOSTO ADUANEIRO','Entreposto aduaneiro',cntrBase(null).map(m => m.svc==='P1'?{...m,svc:'P1_ENT',mandatory:true}:m.svc==='P2'?{...m,svc:'P2_ENT'}:m).concat([M('CTRL_ENT')])),
     G('G-RSEM','REFRIGERADO SEM DESOVA','Refrigerado sem desova',cntrBase(null).concat([M('REEFER_MON')]),{ reefer:true }),
@@ -714,7 +714,7 @@ function seedDB(withReference = false, empty = false) { // empty: sem tarifas 20
   const links = [];
   for (const g of groups) { g.members.forEach((m, i) => links.push({ id: g.id + '|' + m.svc, group: g.id, svc: m.svc, def: m.def, mandatory: m.mandatory, cond: m.cond, mult: m.mult, active: m.active !== false, order: i + 1 })); delete g.members; delete g.table; }
   const settings = { tax: defaultTax(), fxConvention:'BRL_POR_ESTRANGEIRA', role:'admin', rounding:2 }; syncTax(settings);
-  const db = { v:12, categories: seedCategories(), entities, containerTypes, services, tables: withReference ? tables : [masterTable()], conditional, groups, links, settings, scenarios:[], history:[], imports:[], audit:[] };
+  const db = { v:13, categories: seedCategories(), entities, containerTypes, services, tables: withReference ? tables : [masterTable()], conditional, groups, links, settings, scenarios:[], history:[], imports:[], audit:[] };
   if (!withReference) { applyAgrPlanilha(db); applyRegras2027(db); if (!empty) { seedTarifas2027(db); seedExemplos(db); } }
   return db;
 }
@@ -1157,6 +1157,11 @@ if (db.v === 11) { // v12: impostos por alíquota (CBS, IBS, ISS, outros) em vez
   db.audit.unshift({ id:'A-MIG12', at:new Date().toISOString(), user:'Sistema', action:'Impostos por alíquota', target:'Configurações', detail:'fatores ' + before + ' → CLIF ' + taxRate(db.settings, 'clif') + '% / repasse ' + taxRate(db.settings, 'repasse') + '% (fatores ' + db.settings.fClif + ' / ' + db.settings.fPorto + ')' });
   lsSet(LS.db, db);
 }
+if (db.v === 12) { // v13: nota da desova mecanizada resolvida (a planilha agrupamento.xlsx já lista os serviços mecanizados)
+  const g = db.groups.find(x => x.id === 'G-DMEC');
+  if (g && g.note === 'A imagem lista desova/estufagem MANUAL neste grupo; usado MECANIZADA (confirmar).') g.note = '';
+  db.v = 13; lsSet(LS.db, db);
+}
 // CATEGORIES (lista usada nos filtros e cadastros) acompanha o cadastro db.categories
 function syncCats() { CATEGORIES.splice(0, CATEGORIES.length, ...db.categories.filter(c => c.active !== false).map(c => c.name)); }
 syncCats();
@@ -1186,7 +1191,6 @@ const OPEN_QUESTIONS = [
   ['Excesso', 'Cargas com excesso (fora de padrão) e carga aérea não são calculadas na versão 1.0 da planilha 2027: status "Operação fora do escopo".'],
   ['AG', 'Significado de "AG": tratado como Armazém Geral (PRIME). Não é aplicado como serviço genérico.'],
   ['N/A', 'Classificação "N/A" interpretada como "não se aplica" (serviços de exportação/mudança); não gera cobrança.'],
-  ['Mecanizada', 'A imagem do agrupamento "Desova mecanizada" lista desova/estufagem manual. Usamos os serviços mecanizados.'],
   ['Reefer', 'Reefer usa a tarifa Dry quando não houver tarifa própria.'],
   ['IMO', 'Regras 2027: adicional IMO (98195) = percentual × total dos serviços CLIF já com desconto, uma única vez; não incide nos repasses.'],
   ['Obrigatórios', 'Marcados como obrigatórios: 1º período de armazenagem de cada agrupamento (adotado, a validar).'],
@@ -1742,7 +1746,7 @@ PAGES.simulador = { title:'Simulador / Proposta', sub:'Monte a proposta a partir
           <div class="f"><label for="s-grp">Operação (agrupamento)</label><select id="s-grp" ${S('group', 1)}>${db.groups.filter(x => x.active).map(x => `<option value="${x.id}" ${sim.group === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
           <div class="f"><label for="s-ct">Tipo de container</label><select id="s-ct" ${S('ct', 1)} ${isCntr ? '' : 'disabled'}>${db.containerTypes.filter(c => c.active && c.id !== 'NA').map(c => `<option value="${c.id}" ${sim.ct === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${isCntr ? '' : '<span class="hint">Não se aplica a esta operação.</span>'}</div>
         </div>
-        ${(n => n ? `<div class="alert info">${ic('info')}<span>Este cliente tem ${n} tarifa(s) específica(s); elas têm prioridade sobre as tarifas gerais.</span></div>` : '')((tblBy(MASTER_TABLE) || { entries: [] }).entries.filter(e => entCustKey(e) === sim.customer).length)}
+        ${(n => n ? `<div class="alert info">${ic('info')}<span>Este cliente tem ${n} tarifa(s) específica(s); elas têm prioridade sobre as tarifas gerais.</span></div>` : '')((tblBy(MASTER_TABLE) || { entries: [] }).entries.filter(e => sim.customer && entCustKey(e) === sim.customer).length)}
         ${g.note ? `<div class="muted small" style="margin-top:8px">${esc(g.note)}</div>` : ''}
       </div></div>
       <div class="card fcard ${isFold('c:carga') ? 'folded' : ''}" data-fold="c:carga"><h2><span class="hic">${ic('box')}</span>Carga, prazo e CIF<span class="foldsum">${sim.qty} ${esc(unitLbl.toLowerCase())}${f.ag ? '' : ` · ${sim.days} dia(s) · CIF ${esc(sim.currency)} ${num(+sim.cif || 0, 2)}${sim.imo || f.imo ? ' · IMO' : ''}${sim.oog || f.oog ? ' · fora de padrão' : ''}`}</span><span class="sp"></span>${foldBtn('c:carga', 'Carga, prazo e CIF')}</h2><div class="cbody">
