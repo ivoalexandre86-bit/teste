@@ -12,6 +12,8 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <title>Simulador CLIF</title>
+<!-- Endereço da API de dados compartilhados (branch clif-api), ex.: https://endereco-da-api. Vazio = sem login, dados só neste navegador. -->
+<meta name="clif-api" content="">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -84,6 +86,9 @@ svg.i{width:20px;height:20px;fill:currentColor;flex:none}
 .top .sub{color:var(--muted);font-size:13px}
 .top .tb{display:flex;align-items:center;gap:8px}
 .top .iconbtn:hover{background:var(--accent-soft)}
+body:has(.gate) .asst-fab,body:has(.gate) .asst-panel{display:none}
+.gate{min-height:100vh;display:grid;place-items:center;padding:16px}.gate .card{width:100%;max-width:420px;padding:24px}.gate h1{font-size:20px;margin:2px 0 14px}.gate-t{color:var(--muted);font-size:13px}.gate form{display:grid;gap:12px;margin-bottom:12px}
+#sync-chip{border:0;cursor:pointer;font-family:inherit;padding:5px 10px}
 .role{border:1px solid var(--input-line);background:var(--input);border-radius:10px;padding:6px 8px;font-size:13px;max-width:190px}
 .content{padding:20px 24px 48px;max-width:1440px;width:100%}
 .proto{margin:0 0 16px;padding:10px 14px;border-radius:12px;background:var(--warn-soft);color:var(--warn);font-size:13px;display:flex;gap:10px;align-items:flex-start}
@@ -103,7 +108,7 @@ svg.i{width:20px;height:20px;fill:currentColor;flex:none}
 .f{display:flex;flex-direction:column;gap:4px;min-width:0}
 .f > label,.lbl{font-size:12px;color:var(--muted);font-weight:500}
 .f .hint{font-size:12px;color:var(--muted)}
-input[type=text],input[type=number],input[type=search],input[type=date],input[type=email],input[type=tel],select,textarea{width:100%;background:var(--input);border:1px solid var(--input-line);border-radius:12px;padding:9px 12px;min-height:40px;outline:none}
+input[type=text],input[type=number],input[type=search],input[type=date],input[type=email],input[type=password],input[type=tel],select,textarea{width:100%;background:var(--input);border:1px solid var(--input-line);border-radius:12px;padding:9px 12px;min-height:40px;outline:none}
 .f{min-width:0}select{max-width:100%;text-overflow:ellipsis}
 textarea{min-height:72px;resize:vertical}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
@@ -1086,11 +1091,13 @@ function fmtBRL(v) { return v == null ? '—' : v.toLocaleString('pt-BR', { styl
 </script>
 <script>
 /* ===== Simulador CLIF v2 — interface (protótipo: dados salvos só neste navegador) ===== */
+const SHARED = ((document.querySelector('meta[name="clif-api"]') || {}).content || '').trim().replace(/\/+$/, ''); // endereço da API; vazio = modo local
 const LS = { db:'clif-sim-v2-db', sim:'clif-sim-v2-sim', ui:'clif-sim-v2-ui' };
 function lsGet(k) { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 const clone = o => JSON.parse(JSON.stringify(o));
 let db = lsGet(LS.db);
+const DB_FOUND = !!(db && Array.isArray(db.tables) && db.v >= 2);
 if (!db || !Array.isArray(db.tables) || !(db.v >= 2)) db = seedDB();
 if (db.v === 2) { // v3: tarifas pré-carregadas das planilhas removidas a pedido do Ivo; tabelas criadas pelo usuário ficam
   const removed = db.tables.filter(t => t.createdBy === 'Importação inicial').map(t => t.id);
@@ -1166,7 +1173,7 @@ let sim = Object.assign(clone(DEFAULT_SIM), lsGet(LS.sim) || {});
 sim.table = MASTER_TABLE; // v9: a simulação sempre busca na lista de tarifas por serviço (v10: peação volta à tela pelas regras 2027)
 let ui = Object.assign({ page:'simulador', collapsed: window.innerWidth < 760, theme:null, tableId:'', groupId:'G-DMEC', linkGroup:'', linkSvc:'', cmpDim:'tabelas', cmpPick:null }, lsGet(LS.ui) || {});
 if (window.innerWidth < 760) ui.collapsed = true;
-function persist() { lsSet(LS.db, db); lsSet(LS.sim, sim); lsSet(LS.ui, ui); }
+function persist() { if (Shared.active()) { Shared.save(); Shared.soon(); } else if (!SHARED) lsSet(LS.db, db); lsSet(LS.sim, sim); lsSet(LS.ui, ui); }
 
 const ROLES = { admin:'Administrador de tarifas', comercial:'Comercial', aprovador:'Aprovador', leitura:'Somente leitura' };
 const PERMS = {
@@ -1174,7 +1181,7 @@ const PERMS = {
   aprovar:['admin','aprovador'], tarifas:['admin'], importar:['admin'], catalogo:['admin'], config:['admin'],
 };
 const can = a => (PERMS[a] || []).includes(db.settings.role);
-const userName = () => 'Usuário local · ' + ROLES[db.settings.role];
+const userName = () => Shared.active() ? Shared.user().name : 'Usuário local · ' + ROLES[db.settings.role];
 
 // Pendências de validação exibidas no painel e nas configurações.
 const OPEN_QUESTIONS = [
@@ -1246,7 +1253,7 @@ const entBy = id => db.entities.find(e => e.id === id);
 const grpBy = id => db.groups.find(g => g.id === id);
 const ctBy = id => db.containerTypes.find(c => c.id === id);
 const nextId = (prefix, list, pad = 4) => { let n = 0; for (const x of list) { const m = String(x.id).match(/(\d+)$/); if (m) n = Math.max(n, +m[1]); } return prefix + String(n + 1).padStart(pad, '0'); };
-function audit(action, target, detail) { db.audit.unshift({ id: nextId('A-', db.audit, 5), at: nowISO(), user: userName(), action, target, detail }); if (db.audit.length > 2000) db.audit.length = 2000; }
+function audit(action, target, detail) { db.audit.unshift({ id: SHARED ? 'A-' + Date.now() + String(Math.floor(Math.random() * 100)).padStart(2, '0') : nextId('A-', db.audit, 5), at: nowISO(), user: userName(), action, target, detail }); if (db.audit.length > 2000) db.audit.length = 2000; }
 const STATUS_BADGE = { adotado:'warn', confirmado:'pos', pendente:'warn', cotacao:'neg', indisponivel:'neg' };
 const stBadge = st => `<span class="badge ${STATUS_BADGE[st] || 'mut'}">${esc(STATUS[st] || st)}</span>`;
 const CLS_COLOR = { PADRAO:'#2457D6', EXTRA:'#0891B2', ADICIONAL:'#7C3AED', NA:'#9CA3AF', NAO_COBRAVEL:'#6B7280', ESPECIAL:'#B45309' };
@@ -1380,6 +1387,7 @@ const NAV = [
   ['Cadastros', [['catalogo','list','1 · Serviços'],['agrupamentos','tree','2 · Agrupamentos'],['vinculos','link','3 · Serviços por agrupamento'],['tabelas','table','4 · Tarifas'],['importacao','upload','Importação Excel'],['clientes','people','Clientes e regras']]],
   ['Sistema', [['propcfg','doc','Proposta e logos'],['config','tune','Configurações'],['manual','info','Manual']]],
 ];
+if (SHARED) NAV[2][1].push(['usuarios','people','Usuários']);
 // seções do menu recolhíveis: clicar no título recolhe/expande; estado guardado em ui.navFold
 const navFolded = sec => !!(ui.navFold && ui.navFold[sec]);
 const PAGES = {};
@@ -1387,6 +1395,7 @@ function applyTheme() { if (ui.theme) document.documentElement.setAttribute('dat
 const isDark = () => ui.theme ? ui.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
 function go(page) { if (page !== 'tabelas') delete ui.fixTar; ui.page = page; persist(); render(); window.scrollTo(0, 0); }
 function render() {
+  if (Shared.blocked()) return Shared.gate();
   applyTheme();
   const P = PAGES[ui.page] || PAGES.painel;
   const root = document.getElementById('root');
@@ -1399,7 +1408,7 @@ function render() {
     </aside>
     <main class="main">${wmHTML()}
       <div class="top"><h1>${esc(P.title)} <span class="sub">${esc(P.sub || '')}</span></h1>
-        <div class="tb"><select class="role" data-act-change="role" aria-label="Perfil de acesso (simulado)" title="Perfil de acesso (simulado no protótipo)">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${db.settings.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <div class="tb">${Shared.active() ? Shared.topHTML() : `<select class="role" data-act-change="role" aria-label="Perfil de acesso (simulado)" title="Perfil de acesso (simulado no protótipo)">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${db.settings.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
         <button class="iconbtn" data-act="theme" title="Alternar tema" aria-label="Alternar tema">${ic(isDark() ? 'sun' : 'moon')}</button></div></div>
       <div class="content" id="page">${P.render()}</div>
     </main></div>`;
@@ -1423,7 +1432,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const a = e.target.closest('[role=button][data-act]'); if (a && a === e.target && ACT[a.dataset.act]) { e.preventDefault(); ACT[a.dataset.act](a, e); } });
 document.addEventListener('change', e => { const a = e.target.closest('[data-act-change]'); if (a && ACT_CHANGE[a.dataset.actChange]) ACT_CHANGE[a.dataset.actChange](a, e); });
 document.addEventListener('input', e => { const a = e.target.closest('[data-act-input]'); if (a && ACT_CHANGE[a.dataset.actInput]) ACT_CHANGE[a.dataset.actInput](a, e); });
-const noPerm = what => `<div class="alert warn">${ic('lock')}<span>O perfil <b>${esc(ROLES[db.settings.role])}</b> só pode consultar ${what}. Troque o perfil no topo para editar (no sistema em produção, a permissão é verificada no servidor).</span></div>`;
+const noPerm = what => `<div class="alert warn">${ic('lock')}<span>O perfil <b>${esc(ROLES[db.settings.role])}</b> só pode consultar ${what}. ${SHARED ? 'Para editar, peça acesso ao administrador.' : 'Troque o perfil no topo para editar (no sistema em produção, a permissão é verificada no servidor).'}</span></div>`;
 
 // Texto da regra de impostos de um grupo (clif | repasse), com as alíquotas de Configurações
 function taxRuleTxt(tg) {
@@ -1481,7 +1490,7 @@ PAGES.painel = { title:'Painel', sub:'Visão geral de simulações e tarifas',
     const gRows = Object.entries(byGroup).sort((a, b) => b[1] - a[1]).slice(0, 6); const gMax = Math.max(1, ...gRows.map(x => x[1]));
     const stRows = Object.keys(STATUS).map(k => [STATUS[k], cnt(k)]); const stMax = Math.max(1, ...stRows.map(x => x[1]));
     const kpi = (l, v, d) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
-    return `<div class="proto">${ic('info')}<span>Protótipo: os dados ficam salvos só neste navegador. Login, perfis no servidor e banco de dados entram na versão de produção.</span></div>
+    return `${SHARED ? '' : `<div class="proto">${ic('info')}<span>Protótipo: os dados ficam salvos só neste navegador. Login, perfis no servidor e banco de dados entram na versão de produção.</span></div>`}
     <div class="cols c4">${kpi('Simulações salvas', H.length, thisMonth + ' neste mês')}${kpi('Valor simulado (com impostos)', brl(total), 'soma do histórico')}${kpi('Ticket médio', brl(H.length ? total / H.length : 0), 'por simulação')}${kpi('Cenários ativos', db.scenarios.filter(s => !s.archived).length, db.scenarios.filter(s => s.archived).length + ' arquivado(s)')}</div>
     ${ent.length ? '' : `<div class="alert info" style="margin-top:16px">${ic('info')}<span>Nenhuma tarifa cadastrada. <a href="#" data-go="tabelas">Cadastre tarifas por serviço</a> ou <a href="#" data-go="importacao">importe do Excel</a>.</span></div>`}<div class="cols c4" style="margin-top:16px">${kpi('Tarifas cadastradas', ent.length, ent.filter(e => e.cust).length + ' específicas de cliente')}${kpi('Tarifas com valor', filled, 'de ' + ent.length + ' serviços listados')}${kpi('Sem valor', cnt('pendente'), 'pendentes de preenchimento')}${kpi('Cotação obrigatória', cnt('cotacao') + cnt('indisponivel'), 'bloqueiam a proposta')}</div>
     <div class="cols c2" style="margin-top:16px">
@@ -2013,7 +2022,7 @@ function histDetail(h) {
     <p class="muted small">A coluna "Hoje" recalcula a mesma simulação com as tarifas atuais, para mostrar se algo mudou desde o registro.</p>
     ${h.state === 'parcial' || h.state === 'erro' ? `<div class="alert warn">${ic('lock')}<span>Simulação com itens bloqueantes ou erro não pode ser aprovada.</span></div>` : ''}`,
     actions:[{ label:'Copiar resumo', fn: () => { copyText(simSummaryText({ lines: h.lines, net: h.net, gross: h.gross, cifBRL: h.cifBRL, state: h.state, blocking: h.lines.filter(l => l.amount == null || l.status === 'cotacao' || l.status === 'indisponivel') }, h.sim)); return false; } },
-      ...(can('salvar') && !h.prop ? [{ label:'Gerar proposta', fn: () => { setTimeout(() => propDialog(h), 0); } }] : []),
+      ...(can('salvar') && !h.prop ? [{ label:'Gerar proposta', fn: () => { setTimeout(() => propOpen(h), 0); } }] : []),
       ...(canApprove ? [{ label:'Aprovar', fn: () => { h.approval = 'Aprovada'; h.approvedBy = userName(); h.approvedAt = nowISO(); audit('Simulação aprovada', h.id, brl(h.gross)); persist(); rerenderPage(); toast(h.id + ' aprovada.'); } }] : []),
       { label:'Reabrir no simulador', primary:true, fn: () => { sim = Object.assign(clone(DEFAULT_SIM), clone(h.sim)); persist(); go('simulador'); toast('Simulação ' + h.id + ' reaberta' + (changed ? ' (valores recalculados com as tarifas atuais).' : '.')); } }] });
 }
@@ -2599,7 +2608,9 @@ function nextPropCode() {
 function propEvent(h, what, detail) { h.prop.events = h.prop.events || []; h.prop.events.unshift({ at: nowISO(), user: userName(), what, detail: detail || '' }); }
 
 // ---------- gerar proposta (a partir da simulação atual ou de um registro do histórico) ----------
-ACT.propNew = () => propDialog(null);
+// Com dados compartilhados, a proposta só sai com o histórico em dia: o código precisa ser único entre os usuários.
+const propOpen = h => { if (!SHARED) return propDialog(h); Shared.sync().then(ok => ok ? propDialog(h) : toast('Sem conexão com o servidor. A proposta precisa dele para receber um código único.')); };
+ACT.propNew = () => propOpen(null);
 // Simulação em branco para "Nova simulação" e para depois de gerar uma proposta: sem cliente, CIF, datas,
 // desconto, marcações, ajustes nem serviços extras. A operação continua a padrão (o cálculo precisa de uma)
 // e o resumo fica em "pendente de informações" até a pessoa preencher. DEFAULT_SIM segue como exemplo inicial.
@@ -2654,7 +2665,7 @@ function propDialog(fromHist) {
       audit('Proposta gerada', code, entName(h.customer) + ' · ' + brl(h.net) + ' · válida até ' + dBR(until));
       // a proposta fica salva no Histórico (e pode ser revisada de lá); o simulador volta em branco para a próxima
       if (!fromHist) sim = blankSim();
-      persist(); if (ui.page === 'historico' || ui.page === 'simulador') rerenderPage();
+      persist(); Shared.sync(); if (ui.page === 'historico' || ui.page === 'simulador') rerenderPage();
       propPDF(h).then(() => { if (!fromHist) setTimeout(() => toast('Proposta ' + code + ' salva no Histórico e PDF baixado. O simulador foi limpo para a próxima.'), 400); });
     } }] });
 }
@@ -2901,7 +2912,7 @@ PAGES.propcfg = { title:'Proposta e logos', sub:'Empresa proponente, logos dos c
         <div class="f" style="margin-top:10px"><label>Rodapé do PDF</label><input type="text" value="${esc(B.footer)}" placeholder="${esc(iss ? iss.name : '')}" maxlength="160" data-act-change="propSet" data-k="footer" ${ro}></div></div>
     </div>
     <h2 style="font-size:15px;margin:24px 0 6px">Logos dos clientes</h2>
-    <p class="muted small" style="margin-top:0">O logo do cliente sai no canto direito do cabeçalho. Sem logo, o PDF mostra o nome. Imagens são reduzidas para no máximo 600 px e ficam salvas neste navegador.</p>
+    <p class="muted small" style="margin-top:0">O logo do cliente sai no canto direito do cabeçalho. Sem logo, o PDF mostra o nome. Imagens são reduzidas para no máximo 600 px e ficam salvas ${SHARED ? 'na base compartilhada' : 'neste navegador'}.</p>
     ${gridHTML({ id:'plogos', rows: () => db.entities.filter(e => e.roles.includes('Cliente')), pageSize:10, placeholder:'Pesquisar cliente',
       columns:[{ k:'logo', label:'Logo', sort:false, w:'140px', html: r => logoBox(r.id) }, { k:'name', label:'Cliente', wrap:true }, { k:'city', label:'Município / UF', get: r => [r.city, r.uf].filter(Boolean).join(' / ') },
         { k:'email', label:'E-mail', get: r => r.email || '' }, { k:'act', label:'', sort:false, html: r => `<div class="actions">${logoBtns(r.id)}</div>` }] })}`;
@@ -3140,7 +3151,7 @@ const ASST_TOPICS = [
     steps:[ ['simulador','h2:Resumo da proposta','O status aparece no topo do Resumo, com os alertas logo abaixo.'] ], man:'man-s6' },
   { id:'outropc', t:'Abri em outro computador e os dados sumiram',
     k:'outro computador navegador sumiu sumiram perdi apagou vazio dados backup celular',
-    a:'Os dados ficam gravados no navegador onde foram digitados. Em outro computador ou navegador o sistema abre só com as tarifas 2027 e os exemplos. Para levar os preços, exporte as tarifas no computador antigo (Importação Excel › Exportar tarifas cadastradas) e importe no novo.',
+    a: SHARED ? 'Os dados ficam no servidor. Entre com o seu e-mail e senha em qualquer computador ou celular e eles aparecem. Se algo não apareceu, clique em "Sincronizado" no topo para atualizar.' : 'Os dados ficam gravados no navegador onde foram digitados. Em outro computador ou navegador o sistema abre só com as tarifas 2027 e os exemplos. Para levar os preços, exporte as tarifas no computador antigo (Importação Excel › Exportar tarifas cadastradas) e importe no novo.',
     steps:[ ['importacao','act:tblExportAll','No computador antigo, exporte as tarifas; no novo, importe o arquivo nesta mesma tela.'] ], man:'man-s6' },
   { id:'perfil', t:'Botões bloqueados / perfil de acesso',
     k:'perfil bloqueado bloqueada consigo travado editar permissao acesso administrador cadeado desabilitado',
@@ -3881,8 +3892,8 @@ PAGES.config = { title:'Configurações', sub:'Impostos, câmbio, tipos de conta
     <h2 style="font-size:15px;margin:24px 0 10px">Auditoria</h2>
     ${gridHTML({ id:'aud', rows: () => db.audit, pageSize:12, placeholder:'Pesquisar ação, alvo ou usuário', empty:'Nenhuma alteração registrada ainda.',
       columns:[{ k:'at', label:'Data/hora', get: r => r.at, html: r => esc(dt(r.at)) }, { k:'user', label:'Usuário' }, { k:'action', label:'Ação' }, { k:'target', label:'Alvo' }, { k:'detail', label:'Detalhe', wrap:true }] })}
-    <div class="card" style="margin-top:16px"><h2>Dados do protótipo</h2><p class="muted small" style="margin-top:0">Os dados ficam no armazenamento deste navegador. Nada é apagado automaticamente.</p>
-      <div class="actions"><button class="btn" data-act="exportJSON">${ic('copy')} Copiar dados (JSON)</button>${edit ? `<button class="btn dan" data-act="resetDB">Restaurar dados iniciais…</button>` : ''}</div></div>`;
+    <div class="card" style="margin-top:16px"><h2>${SHARED ? 'Dados' : 'Dados do protótipo'}</h2><p class="muted small" style="margin-top:0">${SHARED ? 'Os dados ficam no servidor e são compartilhados com todos os usuários.' : 'Os dados ficam no armazenamento deste navegador. Nada é apagado automaticamente.'}</p>
+      <div class="actions"><button class="btn" data-act="exportJSON">${ic('copy')} Copiar dados (JSON)</button>${edit && !SHARED ? `<button class="btn dan" data-act="resetDB">Restaurar dados iniciais…</button>` : ''}</div></div>`;
   } };
 ACT_CHANGE.setFlag = el => { db.settings[el.dataset.k] = el.checked; audit('Configuração', el.dataset.k, el.checked ? 'validada' : 'não validada'); persist(); toast('Configuração salva.'); };
 ACT_CHANGE.setTax = el => { const g = el.dataset.g, k = el.dataset.k, v = el.value.trim() === '' ? 0 : numOrNull(el.value); const t = db.settings.tax[g];
@@ -3896,11 +3907,275 @@ ACT_CHANGE.ctFallback = el => { const c = ctBy(el.dataset.id); c.fallback = el.v
 ACT_CHANGE.ctActive = el => { const c = ctBy(el.dataset.id); c.active = el.checked; audit('Tipo de container', c.id, 'ativo=' + c.active); persist(); };
 ACT.ctNew = () => openDialog({ title:'Novo tipo de container', body:`<div class="fg"><div class="f"><label>Código</label><input type="text" name="id"></div><div class="f"><label>Nome</label><input type="text" name="name"></div></div>`, actions:[{ label:'Cancelar' }, { label:'Criar', primary:true, fn: b => { const id = val(b, 'id').trim().toUpperCase(), name = val(b, 'name').trim(); if (!id || !name) { toast('Código e nome são obrigatórios.'); return false; } if (ctBy(id)) { toast('Código já existe.'); return false; } db.containerTypes.push({ id, name, fallback:null, active:true }); audit('Tipo de container criado', id, name); persist(); rerenderPage(); } }] });
 ACT.exportJSON = () => copyText(JSON.stringify(db, null, 1));
-ACT.resetDB = () => confirmDlg('Restaurar dados iniciais', 'Isso substitui tarifas, catálogo, agrupamentos, cenários e histórico deste navegador pelos dados iniciais das planilhas. Copie os dados antes se quiser guardá-los. Continuar?', 'Restaurar', () => { db = seedDB(); sim = clone(DEFAULT_SIM); persist(); render(); toast('Dados iniciais restaurados.'); }, true);
+ACT.resetDB = () => SHARED ? toast('Não disponível com dados compartilhados.') : confirmDlg('Restaurar dados iniciais', 'Isso substitui tarifas, catálogo, agrupamentos, cenários e histórico deste navegador pelos dados iniciais das planilhas. Copie os dados antes se quiser guardá-los. Continuar?', 'Restaurar', () => { db = seedDB(); sim = clone(DEFAULT_SIM); persist(); render(); toast('Dados iniciais restaurados.'); }, true);
+
+// ================= DADOS COMPARTILHADOS (login + sincronização com a clif-api) =================
+// Só funciona com o endereço da API em <meta name="clif-api">. Sem endereço, tudo continua salvo apenas neste navegador.
+// Cada cadastro vira um registro {coll,id,data}. O aparelho guarda a versão e o hash da última cópia do servidor (base);
+// o que estiver diferente da base é enviado. O servidor decide permissões e conflitos.
+const Shared = (() => {
+  const KEY = 'clif-shared', KEY_OLD = 'clif-sim-v2-db-antes-do-login', WRITE = { admin:null, comercial:['scenarios','history','audit'], aprovador:['scenarios','history','audit'], leitura:[] };
+  const ARR = { categories:'id', entities:'id', containerTypes:'id', services:'code', conditional:'id', groups:'id', links:'id', scenarios:'id', history:'id', imports:'id', audit:'id' };
+  const RENUM = { scenarios:['C-', 3], history:['H-', 4], imports:['I-', 3] };
+  const LABEL = { settings:'configuração', categories:'categoria', entities:'entidade', containerTypes:'tipo de container', services:'serviço', tables:'lista de tarifas', entry:'tarifa', conditional:'condição', groups:'agrupamento', links:'vínculo', scenarios:'cenário', history:'simulação', imports:'importação', meta:'versão', audit:'auditoria' };
+  const blankState = () => ({ token:'', user:null, cursor:0, base:{}, last:'' });
+  let S = Object.assign(blankState(), SHARED ? lsGet(KEY) : null);
+  let view = '', msg = '', status = 'ok', busy = null, again = false, timer = null, stale = false, blocked = '', localCopy = null, hasCopy = DB_FOUND; // hasCopy: há uma cópia de dados neste aparelho
+  const SCHEMA_V = SHARED ? seedDB(false, true).v : 0;
+
+  const canon = v => Array.isArray(v) ? '[' + v.map(x => x === undefined ? 'null' : canon(x)).join(',') + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : (JSON.stringify(v) ?? 'null');
+  const hash = v => { const s = canon(v); let a = 0xdeadbeef, b = 0x41c6ce57; // cyrb53: só para detectar mudança, não é segurança
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
+  const writable = coll => { const w = WRITE[S.user && S.user.role]; return w === null || !!(w && w.includes(coll)); };
+
+  // ---------- db ⇄ registros ----------
+  function records() {
+    const m = new Map();
+    const add = (coll, id, data, arr, obj) => { let k = coll + '\n' + id, n = 2; while (m.has(k)) k = coll + '\n' + id + '~' + n++; m.set(k, { coll, id: k.slice(coll.length + 1), data, arr, obj }); };
+    add('meta', 'app', { v: db.v });
+    for (const [k, v] of Object.entries(db.settings)) if (k !== 'role' && v !== undefined) add('settings', k, v);
+    if (db.branding) { const { logos, ...rest } = db.branding; add('settings', 'branding', rest); for (const [k, v] of Object.entries(logos || {})) if (v) add('settings', 'logo:' + k, v); }
+    for (const [coll, idk] of Object.entries(ARR)) for (const o of db[coll] || []) add(coll, String(o[idk]), o, db[coll], o);
+    for (const t of db.tables) { const { entries, ...rest } = t; add('tables', t.id, rest, db.tables, t); for (const e of entries) add('entry', t.id + '|' + e.id, { ...e, _t: t.id }, entries, e); }
+    return m;
+  }
+  const setObj = (o, data) => { for (const k of Object.keys(o)) if (!(k in data)) delete o[k]; Object.assign(o, clone(data)); };
+  function put(r, L) { // grava no db a versão do servidor, mantendo a referência do objeto
+    const { coll, id, data } = r;
+    if (coll === 'meta') { if (id === 'app') db.v = data.v; return true; }
+    if (coll === 'settings') {
+      if (id === 'branding') db.branding = { ...clone(data), logos: (db.branding || {}).logos || {} };
+      else if (id.startsWith('logo:')) { db.branding = db.branding || {}; (db.branding.logos = db.branding.logos || {})[id.slice(5)] = data; }
+      else if (id !== 'role') db.settings[id] = clone(data);
+      return true; }
+    if (coll === 'entry') { const { _t, ...e } = data; if (L) { setObj(L.obj, e); return true; } const t = tblBy(_t); if (!t) return false; t.entries.push(clone(e)); return true; }
+    if (coll === 'tables') { if (L) { const ent = L.obj.entries; setObj(L.obj, data); L.obj.entries = ent; } else db.tables.push({ ...clone(data), entries: [] }); return true; }
+    if (!ARR[coll]) return false;
+    if (L) setObj(L.obj, data); else (db[coll] = db[coll] || []).push(clone(data));
+    return true;
+  }
+  function drop(r, L) {
+    if (r.coll === 'settings') { if (r.id.startsWith('logo:')) { if (db.branding && db.branding.logos) delete db.branding.logos[r.id.slice(5)]; } else if (r.id === 'branding') delete db.branding; else delete db.settings[r.id]; return; }
+    if (L && L.arr) { const i = L.arr.indexOf(L.obj); if (i >= 0) L.arr.splice(i, 1); }
+  }
+  function applyAll(list, force) {
+    const rank = r => r.coll === 'tables' ? 0 : 1; let changed = 0;
+    list = list.slice().sort((a, b) => rank(a) - rank(b));
+    const loc = records();
+    for (const r of list) {
+      const k = r.coll + '\n' + r.id, L = loc.get(k), b = S.base[k], cur = L ? hash(L.data) : null, srv = r.deleted ? null : hash(r.data);
+      if (r.coll === 'meta' && !r.deleted && r.data.v > SCHEMA_V) { blocked = 'O sistema foi atualizado. Recarregue a página para continuar.'; continue; }
+      if (!force && writable(r.coll) && cur !== (b ? b[1] : null) && cur !== srv) continue; // edição local ainda não enviada: o servidor acusa o conflito no envio
+      if (cur !== srv) { if (r.deleted) drop(r, L); else if (!put(r, L)) continue; changed++; }
+      S.base[k] = [r.ver, srv];
+    }
+    if (changed) { for (const c of ['history', 'audit', 'imports']) db[c].sort((a, b) => String(b.at).localeCompare(String(a.at))); if (db.settings.tax) syncTax(db.settings); syncCats(); }
+    return changed;
+  }
+  function diff(max = 800, maxBytes = 6e6) {
+    const loc = records(), ops = []; let bytes = 0, more = false;
+    const push = o => { const n = o.data ? JSON.stringify(o.data).length : 50; if (ops.length >= max || (ops.length && bytes + n > maxBytes)) { more = true; return; } bytes += n; ops.push(o); };
+    for (const [k, r] of loc) { if (!writable(r.coll)) continue; const h = hash(r.data), b = S.base[k]; if (!b || b[1] !== h) push({ k, h, coll: r.coll, id: r.id, base: b ? b[0] : 0, data: clone(r.data) }); }
+    for (const [k, b] of Object.entries(S.base)) if (b[1] != null && !loc.has(k)) { const i = k.indexOf('\n'), coll = k.slice(0, i); if (coll !== 'audit' && writable(coll)) push({ k, h: null, coll, id: k.slice(i + 1), base: b[0], data: null }); }
+    return { ops, more };
+  }
+  const pending = () => S.token && S.cursor ? diff(1).ops.length > 0 : false;
+
+  // ---------- rede ----------
+  async function api(method, path, body, token = S.token) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 90000); let r;
+    try { r = await fetch(SHARED + path, { method, signal: ac.signal, headers: { ...(body ? { 'Content-Type':'application/json' } : {}), ...(token ? { Authorization:'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+    catch (e) { const x = new Error('Sem conexão com o servidor. Verifique a internet e tente de novo.'); x.offline = true; throw x; }
+    finally { clearTimeout(to); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const x = new Error(j.error || 'O servidor respondeu com erro ' + r.status + '.'); x.status = r.status; throw x; }
+    return j;
+  }
+  // db e base são gravados juntos: a base precisa sempre corresponder à cópia local do mesmo aparelho/aba
+  function save() {
+    try { localStorage.setItem(LS.db, JSON.stringify(db)); }
+    catch (e) { toast('Sem espaço neste navegador para guardar os dados. O que já foi sincronizado está no servidor.'); return false; }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { localStorage.removeItem(LS.db); return false; }
+    return true;
+  }
+  const setUser = u => { if (!u) return; S.user = u; db.settings.role = u.role; };
+
+  async function pull(since, ops) { // envia ops e junta todas as páginas de alterações
+    let r = await api('POST', '/api/sync', { since, ops }); const out = { results: r.results, records: r.records, cursor: r.cursor, empty: r.empty, user: r.user };
+    while (r.more) { r = await api('POST', '/api/sync', { since: out.cursor, ops: [] }); out.records.push(...r.records); out.cursor = r.cursor; }
+    return out;
+  }
+  async function run() {
+    let changed = 0; const lost = [];
+    for (let round = 0; round < 12; round++) {
+      const { ops, more } = diff();
+      const r = await pull(S.cursor, ops.map(o => ({ coll: o.coll, id: o.id, base: o.base, data: o.data })));
+      const oldRole = db.settings.role; setUser(r.user); if (oldRole !== db.settings.role) changed++;
+      const conf = []; let retry = false;
+      r.results.forEach((x, i) => { const o = ops[i];
+        if (x.ok) S.base[o.k] = [x.ver, o.h];
+        else if (x.error === 'conflict' && !x.server) { delete S.base[o.k]; retry = true; }
+        else if (x.server && (x.error === 'conflict' || x.error === 'perm' || x.error === 'exists')) conf.push([o, x]); });
+      changed += applyAll(r.records);
+      for (const [o, x] of conf) {
+        const s = x.server, isNew = o.base === 0 && o.h != null, srv = s.deleted ? null : hash(s.data);
+        if (isNew && s.deleted) { S.base[o.k] = [s.ver, null]; retry = true; continue; } // recriado depois de excluído
+        if (isNew && srv !== o.h && RENUM[o.coll] && x.error === 'conflict') { renumber(o); retry = true; }
+        else if (srv !== o.h && o.coll !== 'audit' && o.coll !== 'meta') lost.push((LABEL[o.coll] || o.coll) + ' ' + (o.coll === 'entry' ? o.id.split('|').pop() : o.id));
+        changed += applyAll([s], true);
+      }
+      for (const o of ops) if (o.coll === 'history' && o.base === 0 && o.data && o.data.prop && recode(o.data)) retry = true;
+      S.cursor = Math.max(S.cursor, r.cursor); S.last = nowISO(); save();
+      if (blocked || (!more && !retry)) break;
+    }
+    if (lost.length) openDialog({ title:'Alteração feita por outra pessoa', body:`<p>Outra pessoa alterou antes de você: <b>${esc(lost.slice(0, 8).join(', '))}${lost.length > 8 ? ' e mais ' + (lost.length - 8) : ''}</b>.</p><p>Ficou valendo a versão que já estava no servidor. Confira e refaça a sua alteração, se ainda for necessária.</p>`, actions:[{ label:'Entendi', primary:true }] });
+    if (db.v < SCHEMA_V) { save(); location.reload(); return changed; } // dados de uma versão anterior: as migrações rodam ao recarregar
+    return changed;
+  }
+  function renumber(o) { // dois aparelhos criaram o mesmo número: o que chegou depois recebe o próximo
+    const [pre, pad] = RENUM[o.coll], obj = db[o.coll].find(x => x.id === o.id && hash(x) === o.h) || db[o.coll].find(x => x.id === o.id); if (!obj) return;
+    const old = obj.id; obj.id = nextId(pre, db[o.coll], pad); delete S.base[o.k];
+    if (o.coll === 'scenarios' && sim.scenarioId === old) sim.scenarioId = obj.id;
+  }
+  function recode(data) { // código de proposta gerado ao mesmo tempo por duas pessoas: a que chegou depois recebe o próximo
+    const c = data.prop.code, same = db.history.filter(h => h.prop && h.prop.code === c); if (same.length < 2) return false;
+    const obj = same.find(h => h.at === data.at && h.user === data.user); if (!obj) return false;
+    const P = obj.prop, was = P.base === c; P.code = P.rev ? revCode(obj) : nextPropCode(); if (was) P.base = P.code;
+    if (P.revOf) for (const h of db.history) if (h !== obj && h.prop && h.prop.code === P.revOf && h.prop.supersededBy === c) h.prop.supersededBy = P.code;
+    propEvent(obj, 'Código alterado', c + ' já tinha sido usado por outra pessoa');
+    setTimeout(() => openDialog({ title:'Código da proposta alterado', body:`<p>Outra pessoa gerou uma proposta com o código <b>${esc(c)}</b> no mesmo momento. A sua agora é <b>${esc(P.code)}</b>.</p><p>Descarte o PDF que foi baixado e baixe de novo pelo Histórico.</p>`, actions:[{ label:'Entendi', primary:true }] }), 0);
+    return true;
+  }
+  function sync() {
+    if (!SHARED || !S.token || view || blocked) return Promise.resolve(false);
+    if (busy) { again = true; return busy; }
+    status = 'sync'; chip();
+    busy = run().then(ch => { status = 'ok'; if (ch) refresh(); return true; }, e => { // erro de rede não perde nada: a diferença continua calculável
+      if (e.status === 401) { S.token = ''; save(); view = 'login'; msg = 'Sua sessão terminou. Entre de novo; o que faltava enviar continua guardado.'; closeDialog(); render(); }
+      else { status = e.offline ? 'off' : 'err'; msg = e.message; }
+      return false; }).finally(() => { busy = null; chip(); if (again) { again = false; soon(300); } });
+    return busy;
+  }
+  function soon(ms = 1200) { clearTimeout(timer); timer = setTimeout(sync, ms); }
+  const editing = () => { const a = document.activeElement; return !!DLG || Object.keys(TDRAFT).some(k => draftCount(k)) || !!(a && a.closest && a.closest('#page') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)); };
+  function refresh() { if (view) return; if (editing()) { stale = true; return; } stale = false; render(); }
+
+  // ---------- entrada ----------
+  async function enter(r) { // depois do login: traz a cópia do servidor (ou continua a do mesmo usuário)
+    const same = S.user && S.user.id === r.user.id && S.cursor > 0 && hasCopy;
+    const wasLocal = !S.cursor && hasCopy;
+    if (!same) { if (wasLocal) { localCopy = clone(db); try { localStorage.setItem(KEY_OLD, JSON.stringify(db)); } catch (e) {} } S = blankState(); }
+    S.token = r.token; S.user = r.user; msg = '';
+    if (r.user.mustChange) { view = 'senha'; localStorage.setItem(KEY, JSON.stringify(S)); return render(); }
+    if (same) { setUser(r.user); view = ''; save(); render(); return sync(); }
+    return firstPull();
+  }
+  async function firstPull() {
+    view = 'carregando'; render();
+    try {
+      if (!localCopy && !S.cursor && hasCopy) localCopy = clone(db);
+      const r = await pull(0, []);
+      if (r.empty) { S.user = r.user; view = r.user.role === 'admin' ? 'vazio' : 'espera'; localStorage.setItem(KEY, JSON.stringify(S)); return render(); }
+      S.base = {}; db = { v: SCHEMA_V, settings:{}, tables:[] }; for (const c of Object.keys(ARR)) db[c] = [];
+      applyAll(r.records, true); S.cursor = r.cursor; S.last = nowISO(); hasCopy = true; setUser(r.user);
+      if (blocked) { view = 'login'; msg = blocked; return render(); }
+      view = ''; sim = Object.assign(clone(DEFAULT_SIM), sim); if (!entBy(sim.customer)) sim.customer = ''; persist();
+      if (db.v < SCHEMA_V) return location.reload();
+      render(); offerLocal();
+    } catch (e) { view = 'login'; msg = e.message; if (e.status === 401) S.token = ''; render(); }
+  }
+  function offerLocal() { // simulações e cenários que só existiam neste navegador
+    const L = localCopy; localCopy = null; if (!L || !writable('history')) return;
+    const H = L.history || [], C = (L.scenarios || []).filter(s => !s.exemplo && !String(s.id).startsWith('EX-')); if (!H.length && !C.length) return;
+    openDialog({ title:'Dados que estavam só neste navegador', body:`<p>Este navegador tem <b>${H.length}</b> simulação(ões)/proposta(s) e <b>${C.length}</b> cenário(s) que ainda não estão no servidor. Deseja enviar para a base compartilhada?</p><p class="muted small">Tarifas e cadastros não são enviados: valem os do servidor.</p>`,
+      actions:[{ label:'Não enviar' }, { label:'Enviar', primary:true, fn: () => {
+        H.slice().reverse().forEach(h => { const n = clone(h); n.id = nextId('H-', db.history); db.history.unshift(n); });
+        C.forEach(s => { const n = clone(s); n.id = nextId('C-', db.scenarios, 3); db.scenarios.push(n); });
+        audit('Dados locais enviados', 'Histórico e cenários', H.length + ' simulação(ões), ' + C.length + ' cenário(s)'); persist(); render(); toast('Dados enviados para a base compartilhada.'); } }] });
+  }
+  function firstLoad(useLocal) { // servidor vazio: o administrador escolhe a carga inicial
+    db = useLocal && localCopy ? localCopy : seedDB(); localCopy = null; hasCopy = true; S.base = {}; S.cursor = 0; setUser(S.user); syncCats(); view = '';
+    audit('Base compartilhada criada', 'Servidor', useLocal ? 'com os dados deste navegador' : 'com os dados iniciais 2027'); persist(); render(); sync().then(ok => toast(ok ? 'Base compartilhada criada.' : msg));
+  }
+  async function leave() {
+    await sync(); const go = () => { api('POST', '/api/logout', {}).catch(() => {}).finally(() => { [KEY, LS.db, LS.sim, KEY_OLD].forEach(k => localStorage.removeItem(k)); left = true; location.reload(); }); };
+    if (pending()) confirmDlg('Sair sem enviar?', 'Há alterações que ainda não chegaram ao servidor. Se sair agora, elas serão perdidas.', 'Sair mesmo assim', go, true); else go();
+  }
+  let left = false;
+
+  // ---------- telas ----------
+  const field = (n, l, type, ac, extra = '') => `<div class="f"><label for="au-${n}">${l}</label><input id="au-${n}" name="${n}" type="${type}" autocomplete="${ac}" required ${extra}></div>`;
+  function gate() {
+    applyTheme(); const T = {
+      login:['Entrar', `<form data-auth="login">${field('email', 'E-mail', 'email', 'username')}${field('password', 'Senha', 'password', 'current-password')}<button class="btn pri">Entrar</button></form><button type="button" class="btn sm" data-act="authSetup">Primeiro acesso do administrador</button>`],
+      setup:['Primeiro acesso', `<p class="muted small">Cria o primeiro administrador. O código de instalação é o que foi definido no servidor (SETUP_CODE).</p><form data-auth="setup">${field('name', 'Nome', 'text', 'name')}${field('email', 'E-mail', 'email', 'username')}${field('password', 'Senha (mínimo 8 caracteres)', 'password', 'new-password', 'minlength="8"')}${field('code', 'Código de instalação', 'password', 'off')}<button class="btn pri">Criar administrador</button></form><button type="button" class="btn sm" data-act="authLogin">Voltar</button>`],
+      senha:['Crie a sua senha', `<p class="muted small">A senha provisória precisa ser trocada antes de continuar.</p><form data-auth="senha">${field('current', 'Senha provisória', 'password', 'current-password')}${field('next', 'Nova senha (mínimo 8 caracteres)', 'password', 'new-password', 'minlength="8"')}<button class="btn pri">Salvar senha</button></form>`],
+      carregando:['Carregando os dados', `<p class="muted">Buscando tarifas, cadastros e propostas. No primeiro acesso do dia o servidor pode levar até um minuto.</p>`],
+      espera:['Base ainda vazia', `<p>O administrador precisa entrar uma vez para carregar as tarifas e os cadastros.</p><div class="row"><button class="btn pri" data-act="authRetry">Tentar de novo</button><button class="btn" data-act="authOut">Sair</button></div>`],
+      vazio:['Carga inicial da base', `<p>O servidor ainda não tem dados. Escolha com o que começar. Isso vale para todos os usuários.</p><div class="row">${localCopy ? `<button class="btn pri" data-act="authSeed" data-v="local">Usar os dados deste navegador</button>` : ''}<button class="btn ${localCopy ? '' : 'pri'}" data-act="authSeed" data-v="seed">Usar as tarifas 2027 iniciais</button></div>${localCopy ? `<p class="muted small">Neste navegador: ${localCopy.tables.reduce((n, t) => n + (t.archived ? 0 : t.entries.length), 0)} tarifa(s), ${(localCopy.history || []).length} simulação(ões) e ${(localCopy.scenarios || []).length} cenário(s).</p>` : ''}`],
+    }[view];
+    document.getElementById('root').innerHTML = `<div class="gate"><div class="card"><div class="gate-t">Simulador CLIF</div><h1>${T[0]}</h1>${msg ? `<div class="alert warn" role="alert">${ic('warn')}<span>${esc(msg)}</span></div>` : ''}${T[1]}</div></div>`;
+    const f = document.querySelector('.gate input'); if (f) f.focus();
+  }
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-auth]'); if (!f) return; e.preventDefault();
+    const b = f.querySelector('button'), v = Object.fromEntries(new FormData(f)), k = f.dataset.auth, t = b.textContent; b.disabled = true; b.textContent = 'Aguarde…';
+    const slow = setTimeout(() => { b.textContent = 'Ligando o servidor…'; }, 5000);
+    try {
+      if (k === 'login') await enter(await api('POST', '/api/login', { email: v.email, password: v.password }, ''));
+      else if (k === 'setup') await enter(await api('POST', '/api/setup', v, ''));
+      else { await api('POST', '/api/me/password', v); S.user.mustChange = false; msg = ''; if (DLG && DLG.el.contains(f)) { closeDialog(); toast('Senha alterada.'); } else await firstPull(); }
+    } catch (x) { if (DLG && DLG.el.contains(f)) toast(x.message); else { msg = x.message; gate(); if (v.email) { const i = document.getElementById('au-email'); if (i) i.value = v.email; } } }
+    finally { clearTimeout(slow); if (b.isConnected) { b.disabled = false; b.textContent = t; } }
+  });
+  ACT.authSetup = () => { view = 'setup'; msg = ''; gate(); };
+  ACT.authLogin = () => { view = 'login'; msg = ''; gate(); };
+  ACT.authRetry = () => firstPull();
+  ACT.authOut = () => leave();
+  ACT.authSeed = el => firstLoad(el.dataset.v === 'local');
+  ACT.syncNow = () => { if (blocked) return location.reload(); sync().then(ok => toast(ok ? 'Dados atualizados.' : msg || 'Não foi possível sincronizar agora.')); };
+  ACT.account = () => openDialog({ title: S.user.name, body:`<p>${esc(S.user.email)} · ${esc(ROLES[S.user.role])}</p><p class="muted small">Última sincronização: ${S.last ? esc(dt(S.last)) : 'ainda não feita'}</p><h3 style="font-size:14px">Trocar senha</h3><form data-auth="senha" class="fg">${field('current', 'Senha atual', 'password', 'current-password')}${field('next', 'Nova senha (mínimo 8 caracteres)', 'password', 'new-password', 'minlength="8"')}<div class="f" style="align-self:end"><button class="btn">Trocar senha</button></div></form>`, actions:[{ label:'Sair do sistema', danger:true, fn: () => { setTimeout(leave, 0); } }, { label:'Fechar', primary:true }] });
+  const chipTxt = () => blocked ? ['Atualize a página', 'neg'] : { ok: pending() ? ['A enviar…', 'warn'] : ['Sincronizado', 'pos'], sync:['Sincronizando…', 'mut'], off:['Sem conexão', 'warn'], err:['Erro ao sincronizar', 'neg'] }[status];
+  function chip() { const el = document.getElementById('sync-chip'); if (!el) return; const [t, c] = chipTxt(); el.className = 'badge ' + c; el.textContent = t; el.title = status === 'err' || status === 'off' ? msg : 'Clique para sincronizar agora'; }
+  const topHTML = () => { const [t, c] = chipTxt(); return `<button type="button" id="sync-chip" class="badge ${c}" data-act="syncNow" title="Clique para sincronizar agora">${t}</button><button type="button" class="btn sm" data-act="account" title="Conta e senha">${ic('user')}<span>${esc(S.user.name)}</span></button>`; };
+
+  // ---------- usuários (só administrador) ----------
+  let users = null;
+  const loadUsers = () => api('GET', '/api/users').then(r => { users = r.users; }, e => { users = []; toast(e.message); }).then(() => { if (ui.page === 'usuarios' && !view) rerenderPage(); });
+  const tempDlg = (u, p) => openDialog({ title:'Senha provisória', body:`<p>Passe esta senha para <b>${esc(u.name)}</b> (${esc(u.email)}). Ela aparece só agora e precisa ser trocada no primeiro acesso.</p><p style="font-size:20px;font-weight:600;user-select:all">${esc(p)}</p>`, actions:[{ label:'Copiar', fn: () => { copyText(p); return false; } }, { label:'Fechar', primary:true }] });
+  function userDlg(u) {
+    const send = (p, done) => p.then(r => { closeDialog(); if (r.tempPassword) tempDlg(r.user, r.tempPassword); else toast(done); loadUsers(); }, e => toast(e.message));
+    openDialog({ title: u ? 'Editar usuário' : 'Novo usuário', body:`<div class="fg"><div class="f"><label>Nome</label><input name="name" type="text" value="${esc(u ? u.name : '')}"></div><div class="f"><label>E-mail</label><input name="email" type="email" value="${esc(u ? u.email : '')}" ${u ? 'disabled' : ''}></div><div class="f"><label>Perfil</label><select name="role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${(u ? u.role : 'comercial') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${u ? `<div class="f"><label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> Ativo</label></div>` : ''}</div>`,
+      actions:[...(u ? [{ label:'Gerar nova senha', fn: () => { send(api('PATCH', '/api/users/' + u.id, { resetPassword:true }), ''); return false; } }] : []), { label:'Cancelar' }, { label:'Salvar', primary:true, fn: b => {
+        const d = { name: val(b, 'name').trim(), role: val(b, 'role') }; if (u) { d.active = val(b, 'active'); if (d.role === u.role) delete d.role; if (d.active === u.active) delete d.active; } else d.email = val(b, 'email').trim();
+        send(u ? api('PATCH', '/api/users/' + u.id, d) : api('POST', '/api/users', d), 'Usuário salvo.'); return false; } }] });
+  }
+  if (SHARED) PAGES.usuarios = { title:'Usuários', sub:'Quem pode entrar e o que cada um pode fazer',
+    render() { if (!can('config')) return noPerm('os usuários');
+      return gridHTML({ id:'users', rows: () => users || [], pageSize:20, placeholder:'Pesquisar nome ou e-mail', empty: users ? 'Nenhum usuário.' : 'Carregando…', onRow: userDlg, toolbar:`<button class="btn sm pri" data-act="userNew">${ic('add')} Novo usuário</button>`,
+        columns:[{ k:'name', label:'Nome' }, { k:'email', label:'E-mail' }, { k:'role', label:'Perfil', get: r => ROLES[r.role] }, { k:'active', label:'Situação', get: r => r.active ? 'Ativo' : 'Inativo' }, { k:'lastLogin', label:'Último acesso', get: r => r.lastLogin || '', html: r => r.lastLogin ? esc(dt(r.lastLogin)) : '—' }] }); },
+    after() { if (can('config') && !users) loadUsers(); } };
+  ACT.userNew = () => userDlg(null);
+
+  function boot() {
+    if (!SHARED) return render();
+    if (S.token && !DB_FOUND) { S.cursor = 0; S.base = {}; } // cópia local sumiu: nunca enviar os dados de fábrica por cima do servidor
+    view = !S.token ? 'login' : S.user && S.user.mustChange ? 'senha' : S.cursor ? '' : 'carregando';
+    if (view === 'carregando') { firstPull(); } else { if (!view) { setUser(S.user); if (!PAGES[ui.page]) ui.page = 'simulador'; } render(); sync(); }
+    setInterval(() => { if (stale && !editing()) refresh(); }, 1500);
+    setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 30000);
+    addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+    addEventListener('beforeunload', e => { if (!left && !view && pending() && status !== 'ok') { e.preventDefault(); e.returnValue = ''; } });
+  }
+  return { boot, gate, sync, soon, save, topHTML, blocked: () => !!view, user: () => S.user, active: () => !!(SHARED && S.token && !view) };
+})();
 
 // ---------- início ----------
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!ui.theme) render(); });
-render();
+Shared.boot();
 
 </script>
 <script>
@@ -3931,7 +4206,7 @@ render();
     ov.onclick=function(e){if(e.target===ov||e.target.closest('.acts button'))ov.remove()};
     document.body.appendChild(ov);
   }
-  var NOTE='<p class="note">Os dados (cadastros, tarifas alteradas e propostas) ficam salvos em cada aparelho. O app no celular começa com os dados de exemplo, sem o que foi lançado no computador.</p>';
+  var NOTE=(document.querySelector('meta[name="clif-api"]')||{}).content?'':'<p class="note">Os dados (cadastros, tarifas alteradas e propostas) ficam salvos em cada aparelho. O app no celular começa com os dados de exemplo, sem o que foi lançado no computador.</p>';
   function install(){
     if(deferred){deferred.prompt();deferred.userChoice.then(function(){deferred=null;hide()});return;}
     if(ios){dlg('<h3>Instalar no iPhone ou iPad</h3><ol><li>Abra este endereço no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li></ol>'+NOTE);return;}
